@@ -1,0 +1,88 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  # A newer push replaces the run of a pull request, but every commit on main gets its own run.
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
+
+# No third party actions: every step is a command, with its tool pinned to an exact version.
+env:
+  BUN_VERSION: "1.5.0"
+  GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+
+jobs:
+  quality:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Fetch the code
+        run: |
+          git init --quiet .
+          git fetch --quiet --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+      - name: Install Bun
+        run: npm install --global "bun@$BUN_VERSION"
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Check
+        run: bun run check
+      - name: Test
+        run: bun run test
+      - name: Build
+        run: bun run build
+      - name: Install the browser
+        run: bunx playwright install --with-deps chromium
+      - name: End to end tests
+        run: bun run test:e2e
+
+  security:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Fetch the code with its history
+        run: |
+          git init --quiet .
+          git fetch --quiet "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+      # First, so that it needs nothing from the dependencies. --redact keeps secrets out of the log.
+      - name: Look for secrets in the history
+        run: docker run --rm --volume "$PWD:/repo:ro" "$GITLEAKS_IMAGE" git --redact --verbose /repo
+      # The history scan shows no diff for merge commits, so the files are scanned as well.
+      - name: Look for secrets in the files
+        run: docker run --rm --volume "$PWD:/repo:ro" "$GITLEAKS_IMAGE" dir --redact --verbose /repo
+      # The value is made up on the spot, so no secret-looking text ever enters the repository.
+      # The scanner skips values that happen to contain certain words, hence up to three values.
+      - name: Prove the scan catches a planted secret
+        run: |
+          for attempt in 1 2 3; do
+            dir=$(mktemp -d)
+            chmod 755 "$dir"
+            value=$(openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c 40)
+            printf 'api_key = "%s"\n' "$value" > "$dir/settings.txt"
+            git -C "$dir" init --quiet
+            git -C "$dir" add settings.txt
+            git -C "$dir" -c user.name=ci -c user.email=ci@localhost commit --quiet -m test
+            status=0
+            docker run --rm --volume "$dir:/repo:ro" "$GITLEAKS_IMAGE" git --redact --verbose /repo > scan.log 2>&1 || status=$?
+            if grep --quiet --fixed-strings "$value" scan.log; then
+              echo "The scan printed the secret"; exit 1
+            fi
+            if [ "$status" -ne 0 ] && grep "leaks found: [1-9]" scan.log; then exit 0; fi
+          done
+          echo "The scan missed a planted secret"; cat scan.log; exit 1
+      - name: Install Bun
+        run: npm install --global "bun@$BUN_VERSION"
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Known vulnerabilities
+        run: bun audit --audit-level=high
+      - name: Licences
+        run: bun run licenses

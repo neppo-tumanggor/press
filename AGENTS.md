@@ -57,6 +57,7 @@ Use Bun 1.5.0 or newer. The first `test:e2e` needs a browser: `bunx playwright i
 | `bun run test` | Unit and integration tests |
 | `bun run test:e2e` | Playwright tests |
 | `bun run build` | Production build |
+| `bun run licenses` | Licences of the installed packages |
 
 ## Rules that always apply
 - Check permissions on the server, in the `app` layer, for every action.
