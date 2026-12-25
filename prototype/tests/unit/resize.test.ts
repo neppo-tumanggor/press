@@ -54,6 +54,20 @@ describe("resizeImage", () => {
     await expect(resizeImage(tooLarge, tempDir())).rejects.toBeInstanceOf(BadImage);
   }, 60_000);
 
+  // Such a file has to be held in memory whole, at 8 bytes a pixel with transparency.
+  test("rejects only large 16-bit interlaced PNG files", async () => {
+    const deep = async (width: number, height: number, progressive: boolean) => {
+      const path = join(tempDir(), "deep.png");
+      const create = { width, height, channels: 4 as const, background: "#3b82f680" };
+      await sharp({ create }).toColourspace("rgb16").png({ progressive }).toFile(path);
+      return path;
+    };
+    // 4000 x 3000 x 4 channels x 2 bytes is exactly the limit of 96 MB.
+    await expect(resizeImage(await deep(4000, 3000, true), tempDir())).resolves.toBeDefined();
+    await expect(resizeImage(await deep(4000, 3001, true), tempDir())).rejects.toThrow("16-bit");
+    await expect(resizeImage(await deep(4000, 3001, false), tempDir())).resolves.toBeDefined();
+  }, 60_000);
+
   test("rejects damaged and unsupported files", async () => {
     const dir = tempDir();
     await Bun.write(join(dir, "text.jpg"), "not an image");

@@ -22,10 +22,9 @@ const RATE = 20;
 async function makeInputs() {
   mkdirSync(inputs, { recursive: true });
   const noise = { type: "gaussian" as const, mean: 128, sigma: 40 };
-  const base = (channels: 3 | 4) =>
-    sharp({
-      create: { width: 6000, height: 4000, channels, noise, background: "#0000" },
-    });
+  const sized = (width: number, height: number, channels: 3 | 4) =>
+    sharp({ create: { width, height, channels, noise, background: "#0000" } });
+  const base = (channels: 3 | 4) => sized(6000, 4000, channels);
   const kinds = {
     "baseline.jpg": () => base(3).jpeg(),
     "progressive.jpg": () => base(3).jpeg({ progressive: true }),
@@ -33,7 +32,13 @@ async function makeInputs() {
     "interlaced.png": () => base(3).png({ progressive: true }),
     "photo.webp": () => base(3).webp(),
     "progressive-444.jpg": () => base(3).jpeg({ progressive: true, chromaSubsampling: "4:4:4" }),
+    // Refused on purpose: it must end as "failed" without costing memory.
     "deep-interlaced.png": () => base(4).toColourspace("rgb16").png({ progressive: true }),
+    // The heaviest pictures of their kind that are still accepted.
+    "deep-interlaced-limit.png": () =>
+      sized(4000, 3000, 4).toColourspace("rgb16").png({ progressive: true }),
+    "rgba-interlaced.png": () => base(4).png({ progressive: true }),
+    "deep-plain.png": () => base(4).toColourspace("rgb16").png(),
   };
   for (const [name, make] of Object.entries(kinds)) {
     const path = join(inputs, name);
