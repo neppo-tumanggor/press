@@ -2,8 +2,12 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sql } from "drizzle-orm";
+import { getTableConfig as getPg, integer as pgInteger, pgTable } from "drizzle-orm/pg-core";
+import { getTableConfig as getSqlite, integer, sqliteTable } from "drizzle-orm/sqlite-core";
 import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { outbox as pgOutbox } from "../data/tables.pg.ts";
+import { outbox as sqliteOutbox } from "../data/tables.sqlite.ts";
 import type { Migration } from "../domain/migrations.ts";
 import { MIGRATIONS } from "../migrations/migrations.generated.ts";
 import { TARGETS, type Target } from "../testing/targets.ts";
@@ -23,6 +27,16 @@ const children = migration(
   "INSERT INTO parents VALUES (1)",
   "INSERT INTO children VALUES (1, 1)",
 );
+const childrenTable = sqliteTable("children", {
+  id: integer("id").primaryKey(),
+  parent: integer("parent").notNull(),
+});
+const pgChildren = pgTable("children", {
+  id: pgInteger("id").primaryKey(),
+  parent: pgInteger("parent").notNull(),
+});
+const dialectChildren = (dialect: string): typeof childrenTable =>
+  dialect === "sqlite" ? childrenTable : (pgChildren as unknown as typeof childrenTable);
 const broken = migration("0002_broken", "CREATE TABLE extra (id integer)", "NOT SQL");
 
 describe.each(TARGETS)("migrations on $name", ({ name, create }) => {
@@ -126,18 +140,56 @@ describe.each(TARGETS)("migrations on $name", ({ name, create }) => {
       );
       await migrate([parents, children, rebuild]);
       expect(await count("children")).toBe(1);
-      // The check is on again afterwards.
-      const orphan = migration("0003_orphan", "INSERT INTO children VALUES (2, 99)");
-      expect(await refuse([parents, children, rebuild, orphan])).toMatchObject({
-        _tag: "MigrationFailed",
-      });
     },
   );
+
+  test("refuses a migration that would commit by itself, before running any of it", async () => {
+    for (const statements of [
+      ["CREATE TABLE a (id integer); COMMIT; CREATE TABLE b (id integer)"],
+      ["CREATE TABLE a (id integer)", "-- note\nEND"],
+    ]) {
+      const error = await refuse([parents, migration("0001_commits", ...statements)]);
+      expect(error).toMatchObject({ _tag: "MigrationFailed", code: "TRANSACTION_STATEMENT" });
+      await expect(count("parents")).rejects.toThrow();
+    }
+  });
+
+  test("checks links again for commands after migrating", async () => {
+    const [error, rows] = await run([parents, children], (db) =>
+      Effect.gen(function* () {
+        yield* db.migrate();
+        const items = dialectChildren(db.dialect);
+        const error = yield* db
+          .transaction((tx) => tx.query((q) => q.insert(items).values({ id: 2, parent: 99 })))
+          .pipe(Effect.flip);
+        return [error, yield* db.read((q) => q.select().from(items).limit(5))] as const;
+      }),
+    );
+    expect(error).toMatchObject({ _tag: "ConstraintViolation", kind: "foreign_key" });
+    expect(rows).toHaveLength(1);
+  });
+
+  test("does not migrate from inside a transaction", async () => {
+    const error = await run([parents], (db) =>
+      db.transaction(() => db.migrate()).pipe(Effect.flip),
+    );
+    expect(error).toMatchObject({ _tag: "NestedTransaction" });
+  });
 
   test("applies the stored migrations of Press", async () => {
     const stored = MIGRATIONS[name];
     expect(await migrate(stored)).toEqual(stored.map((m) => m.name));
     expect(await count("outbox")).toBe(0);
+  });
+
+  // The check in CI compares the tables with drizzle-kit's notes, not with the SQL itself.
+  test("builds the columns that the tables describe", async () => {
+    await migrate(MIGRATIONS[name]);
+    const tables = name === "sqlite" ? [getSqlite(sqliteOutbox)] : [getPg(pgOutbox)];
+    for (const { name: table, columns } of tables) {
+      const wanted = columns.map((c) => `${c.name} ${c.notNull}`).sort();
+      expect((await target.columns(table)).sort()).toEqual(wanted);
+    }
   });
 });
 

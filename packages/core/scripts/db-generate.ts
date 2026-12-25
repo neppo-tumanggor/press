@@ -1,8 +1,8 @@
 // Writes migrations for both databases from the table files, then copies them into the program.
 // With --check nothing is written: the command fails if the stored files are not up to date.
-import { cp, mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdtemp, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
-import type { Migration } from "../src/db/index.ts";
+import { code, endsTransaction, type Migration } from "../src/db/index.ts";
 
 const root = join(import.meta.dir, "..");
 const stored = join("src", "db", "migrations");
@@ -21,26 +21,17 @@ function fail(message: string): never {
   process.exit(1);
 }
 
-function generate(dialect: string, tables: string, out: string): string {
-  const result = Bun.spawnSync(
-    [
-      "bunx",
-      "--bun",
-      "drizzle-kit",
-      "generate",
-      "--dialect",
-      dialect,
-      "--schema",
-      tables,
-      "--out",
-      out,
-      ...(check ? [] : extra),
-    ],
-    { cwd: root, stdin: "ignore" },
-  );
-  const output = `${result.stdout}${result.stderr}`;
-  if (result.exitCode !== 0) fail(output);
-  return output;
+/** drizzle-kit ends with code 0 even when it fails, so only `verify` says whether it worked. */
+function generate(dialect: string, tables: string, out: string, ask: boolean): string {
+  const command = ["bunx", "--bun", "drizzle-kit", "generate", "--dialect", dialect];
+  command.push("--schema", tables, "--out", out, ...(ask ? extra : []));
+  if (!ask) {
+    const result = Bun.spawnSync(command, { cwd: root, stdin: "ignore" });
+    return `${result.stdout}${result.stderr}`;
+  }
+  // With the terminal attached, drizzle-kit can ask whether a column was renamed.
+  Bun.spawnSync(command, { cwd: root, stdio: ["inherit", "inherit", "inherit"] });
+  return "";
 }
 
 async function read(folder: string): Promise<Migration[]> {
@@ -53,7 +44,8 @@ async function read(folder: string): Promise<Migration[]> {
       return {
         name: tag,
         hash: new Bun.CryptoHasher("sha256").update(sql).digest("hex"),
-        statements: sql.split("--> statement-breakpoint").map((part) => part.trim()),
+        // SQLite refuses a part that holds nothing but comments.
+        statements: sql.split("--> statement-breakpoint").filter((part) => code(part) !== ""),
       };
     }),
   );
@@ -73,29 +65,48 @@ export const MIGRATIONS: Record<"sqlite" | "postgres", Migration[]> = ${JSON.str
 `;
 }
 
-if (check) {
+/** What is wrong with the stored files, if anything. */
+async function verify(): Promise<string[]> {
+  const problems: string[] = [];
   // drizzle-kit only takes paths inside the project.
   const scratch = await mkdtemp(join(root, ".db-check-"));
-  const relative = scratch.slice(root.length + 1);
-  const stale: string[] = [];
   try {
     for (const { folder, dialect, tables } of DIALECTS) {
-      await cp(join(root, stored, folder), join(scratch, folder), { recursive: true });
-      const output = generate(dialect, tables, join(relative, folder));
+      const source = join(root, stored, folder);
+      await cp(source, join(scratch, folder), { recursive: true });
+      const out = join(scratch.slice(root.length + 1), folder);
+      const output = generate(dialect, tables, out, false);
       // Anything else, including a question about a renamed column, means work is missing.
-      if (!output.includes("No schema changes")) stale.push(folder);
+      if (!output.includes("No schema changes")) {
+        problems.push(`Tables changed without a migration (${folder}).\n${output}`);
+      }
+      const listed = await read(source);
+      for (const file of await readdir(source)) {
+        if (file.endsWith(".sql") && !listed.some(({ name }) => `${name}.sql` === file)) {
+          problems.push(`${folder}/${file} is not listed in meta/_journal.json.`);
+        }
+      }
+      for (const { name, statements } of listed) {
+        if (statements.some(endsTransaction)) {
+          problems.push(`${folder}/${name} may not begin, commit or roll back a transaction.`);
+        }
+      }
     }
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
-  if (stale.length > 0) fail(`Tables changed without a migration (${stale.join(", ")}).`);
   if ((await Bun.file(generated).text()) !== (await render())) {
-    fail("migrations.generated.ts does not match the SQL files.");
+    problems.push("migrations.generated.ts does not match the SQL files.");
   }
-  console.log("Migrations are up to date.");
-} else {
+  return problems;
+}
+
+if (!check) {
   for (const { folder, dialect, tables } of DIALECTS) {
-    console.log(generate(dialect, tables, join(stored, folder)));
+    generate(dialect, tables, join(stored, folder), true);
   }
   await Bun.write(generated, await render());
 }
+const problems = await verify();
+if (problems.length > 0) fail(problems.join("\n"));
+console.log("Migrations are up to date.");

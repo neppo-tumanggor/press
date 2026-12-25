@@ -149,19 +149,20 @@ function create(driver: Driver, busyTimeoutMs: number, migrations: Migration[]):
     dialect: driver.dialect,
     // Takes a turn, because SQLite migrates on the connection that commands write with.
     migrate: () =>
-      turns.withPermits(1)(
-        Effect.uninterruptible(
-          Effect.tryPromise({
-            try: () => driver.migrate(migrations),
-            catch: (cause) =>
-              cause instanceof DatabaseTooNew ||
-              cause instanceof MigrationChanged ||
-              cause instanceof MigrationFailed
-                ? cause
-                : classify(cause).error,
-          }),
-        ),
-      ),
+      Effect.gen(function* () {
+        // Inside a transaction it would wait for its own caller without end.
+        if (yield* InTransaction) return yield* Effect.fail(new NestedTransaction());
+        const apply = Effect.tryPromise({
+          try: () => driver.migrate(migrations),
+          catch: (cause) =>
+            cause instanceof DatabaseTooNew ||
+            cause instanceof MigrationChanged ||
+            cause instanceof MigrationFailed
+              ? cause
+              : classify(cause).error,
+        });
+        return yield* turns.withPermits(1)(Effect.uninterruptible(apply));
+      }),
     read: (run) =>
       Effect.tryPromise({
         try: () => driver.read(run),

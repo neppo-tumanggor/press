@@ -146,6 +146,8 @@ export async function openPostgres(config: DatabaseConfig & { url: string }): Pr
       for (const { name, hash, statements } of todo) {
         try {
           for (const statement of statements) await run(statement);
+          // Rules that wait until COMMIT are checked here, where the migration can be named.
+          await run("SET CONSTRAINTS ALL IMMEDIATE");
           await run("INSERT INTO migrations VALUES ($1, $2, now())", [name, hash]);
         } catch (error) {
           throw new MigrationFailed({ name, code: codeOf(error) });

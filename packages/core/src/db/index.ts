@@ -21,4 +21,4 @@ export {
   NestedTransaction,
   QueryFailed,
 } from "./domain/errors.ts";
-export type { Migration } from "./domain/migrations.ts";
+export { code, endsTransaction, type Migration } from "./domain/migrations.ts";

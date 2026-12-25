@@ -19,6 +19,8 @@ export interface Target {
   config: DatabaseConfig;
   /** Runs SQL on a connection of its own, to prepare tables. */
   sql(statement: string): Promise<void>;
+  /** Each column of a table as "name true", where true means that it must have a value. */
+  columns(table: string): Promise<string[]>;
   remove(): Promise<void>;
 }
 
@@ -32,15 +34,24 @@ async function sqliteTarget(): Promise<Target> {
       connection.run(statement);
       connection.close();
     },
+    async columns(table) {
+      const connection = new Sqlite(join(dataDir, "press.db"));
+      const rows = connection.query<{ name: string; notnull: number }, []>(
+        `SELECT name, "notnull" FROM pragma_table_info('${table}')`,
+      );
+      const columns = rows.all().map((row) => `${row.name} ${row.notnull === 1}`);
+      connection.close();
+      return columns;
+    },
     remove: () => rm(dataDir, { recursive: true, force: true }),
   };
 }
 
-async function run(url: string, statement: string): Promise<void> {
+async function run(url: string, statement: string): Promise<unknown[]> {
   const client = new pg.Client({ connectionString: url });
   await client.connect();
   try {
-    await client.query(statement);
+    return (await client.query(statement)).rows;
   } finally {
     await client.end();
   }
@@ -50,12 +61,25 @@ async function run(url: string, statement: string): Promise<void> {
 async function postgresTarget(admin: string): Promise<Target> {
   const name = `press_test_${crypto.randomUUID().replaceAll("-", "")}`;
   await run(admin, `CREATE DATABASE ${name}`);
+  const columns = async (database: string, table: string): Promise<string[]> => {
+    const rows = await run(
+      database,
+      "SELECT column_name AS name, is_nullable = 'NO' AS required " +
+        `FROM information_schema.columns WHERE table_name = '${table}'`,
+    );
+    return (rows as { name: string; required: boolean }[]).map((r) => `${r.name} ${r.required}`);
+  };
   const url = new URL(admin);
   url.pathname = `/${name}`;
   return {
     config: { dataDir: "data", url: url.href, busyTimeoutMs: 5000 },
-    sql: (statement) => run(url.href, statement),
-    remove: () => run(admin, `DROP DATABASE ${name} WITH (FORCE)`),
+    async sql(statement) {
+      await run(url.href, statement);
+    },
+    columns: (table) => columns(url.href, table),
+    async remove() {
+      await run(admin, `DROP DATABASE ${name} WITH (FORCE)`);
+    },
   };
 }
 
