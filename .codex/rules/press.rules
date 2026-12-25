@@ -1,0 +1,34 @@
+# Commands that leave this computer or change dependencies need approval.
+prefix_rule(
+    pattern = ["git", "push"],
+    decision = "prompt",
+    justification = "Pushing publishes code to GitHub.",
+    match = ["git push -u origin feat/example"],
+)
+prefix_rule(
+    pattern = ["git", "push", ["--force", "-f", "--force-with-lease"]],
+    decision = "forbidden",
+    justification = "Do not rewrite shared history. Add a new commit instead.",
+    match = ["git push --force origin main"],
+)
+prefix_rule(
+    pattern = ["bun", ["add", "publish"]],
+    decision = "prompt",
+    justification = "New libraries and releases need the maintainer's approval.",
+    match = ["bun add zod"],
+)
+prefix_rule(
+    pattern = ["npm", "publish"],
+    decision = "prompt",
+    justification = "Releases need the maintainer's approval.",
+)
+prefix_rule(
+    pattern = ["gh", "pr", "merge"],
+    decision = "forbidden",
+    justification = "Only the maintainer merges pull requests.",
+)
+prefix_rule(
+    pattern = ["gh", "release"],
+    decision = "prompt",
+    justification = "Releases need the maintainer's approval.",
+)
