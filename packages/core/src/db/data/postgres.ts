@@ -1,7 +1,8 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import type { DatabaseConfig } from "../domain/config.ts";
-import { type Driver, guard, type Queries, type Session } from "./driver.ts";
+import { isConnectionLoss } from "./classify.ts";
+import { type Driver, guard, type Queries, record, type Session } from "./driver.ts";
 
 /** Version 14 is no longer supported by its authors. */
 const MINIMUM_VERSION = 150000;
@@ -43,23 +44,25 @@ export async function openPostgres(config: DatabaseConfig & { url: string }): Pr
   /** A connection that arrives after the deadline goes straight back. */
   async function connect(deadline: number): Promise<pg.PoolClient> {
     const arriving = pool.connect();
-    const late = Symbol("late");
-    const first = await Promise.race([
-      arriving,
-      Bun.sleep(Math.max(0, deadline - Date.now())).then(() => late),
-    ]);
-    if (typeof first !== "symbol") return first;
-    arriving.then(
-      (client) => client.release(),
-      () => handledElsewhere(),
-    );
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<undefined>((resolve) => {
+      timer = setTimeout(resolve, Math.max(0, deadline - Date.now()), undefined);
+    });
+    try {
+      const client = await Promise.race([arriving, late]);
+      if (client) return client;
+    } finally {
+      // A timer left running would keep a finished program alive.
+      clearTimeout(timer);
+    }
+    arriving.then((client) => client.release(), handledElsewhere);
     throw Object.assign(new Error("no connection in time"), { code: "POOL_TIMEOUT" });
   }
 
   async function begin(statement: string, deadline: number): Promise<Session> {
     const client = await connect(deadline);
     const open = guard();
-    let failure: { cause: unknown } | undefined;
+    const statements = record();
     try {
       await client.query(statement);
     } catch (error) {
@@ -73,8 +76,9 @@ export async function openPostgres(config: DatabaseConfig & { url: string }): Pr
         const result = idle.then(() => {
           // Checked when the statement is sent, not when it was asked for.
           open.check();
+          statements.check();
           return (client.query(...args) as unknown as Promise<unknown>).catch((cause: unknown) => {
-            failure ??= { cause };
+            statements.failed(cause);
             throw cause;
           });
         });
@@ -85,7 +89,7 @@ export async function openPostgres(config: DatabaseConfig & { url: string }): Pr
     return {
       // The only place where PostgreSQL is presented with SQLite's types.
       queries: drizzle(guardedClient) as unknown as Queries,
-      failure: () => failure,
+      failure: statements.failure,
       async commit() {
         open.end();
         await idle;
@@ -98,6 +102,9 @@ export async function openPostgres(config: DatabaseConfig & { url: string }): Pr
       async rollback() {
         open.end();
         await idle;
+        // On a dead connection ROLLBACK would only wait for the time limit once more.
+        const failure = statements.failure();
+        if (failure && isConnectionLoss(failure.cause)) throw failure.cause;
         await client.query("ROLLBACK");
       },
       end(broken) {
@@ -116,6 +123,9 @@ export async function openPostgres(config: DatabaseConfig & { url: string }): Pr
       let broken = true;
       try {
         const result = await run(session.queries);
+        // A failure that the caller caught still fails the read, with its own cause.
+        const failure = session.failure();
+        if (failure) throw failure.cause;
         await session.commit();
         broken = false;
         return result;

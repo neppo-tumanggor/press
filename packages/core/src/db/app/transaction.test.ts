@@ -271,6 +271,36 @@ describe.each(TARGETS)("transactions on $name", ({ create }) => {
     );
   });
 
+  test("runs nothing after a failed query, and reports that first failure", async () => {
+    await run((db) =>
+      Effect.gen(function* () {
+        const items = itemsFor(db.dialect);
+        yield* db.transaction((tx) => add(db, tx, "taken"));
+        const swallowing = async (q: Queries) => {
+          await Promise.resolve(q.insert(items).values({ name: "taken", count: 0 })).catch(
+            () => "caught",
+          );
+          await q.insert(items).values({ name: "after", count: 0 });
+        };
+        const command = yield* db.transaction((tx) => tx.query(swallowing)).pipe(Effect.flip);
+        expect(command).toMatchObject({ _tag: "ConstraintViolation", kind: "unique" });
+        expect(yield* all(db)).toHaveLength(1);
+      }),
+    );
+  });
+
+  test("fails a read that caught a failed query by itself", async () => {
+    await run((db) =>
+      Effect.gen(function* () {
+        const insert = async (q: Queries) =>
+          await Promise.resolve(
+            q.insert(itemsFor(db.dialect)).values({ name: "no", count: 0 }),
+          ).catch(() => "caught");
+        expect((yield* db.read(insert).pipe(Effect.flip))._tag).toBe("QueryFailed");
+      }),
+    );
+  });
+
   // Each command reads both rows and changes another one. Only running them one after another
   // keeps the rule that at least one row stays at 1.
   test("keeps a rule over several rows between commands at the same time", async () => {
@@ -324,6 +354,34 @@ describe.each(sqlite)("another process on $name", ({ create }) => {
       }),
     );
     other.close();
+    await target.remove();
+  });
+});
+
+// A full disk can end a transaction in the middle of a command. A trigger does the same here.
+describe.each(sqlite)("a transaction that $name ends by itself", ({ create }) => {
+  test("stores nothing that the command does afterwards", async () => {
+    const target = await create();
+    await target.sql(CREATE_ITEMS);
+    await target.sql(
+      "CREATE TRIGGER stop BEFORE INSERT ON items WHEN NEW.name = 'full' " +
+        "BEGIN SELECT RAISE(ROLLBACK, 'stop'); END",
+    );
+    await withDatabase(target.config, (db) =>
+      Effect.gen(function* () {
+        const exit = yield* db
+          .transaction((tx) =>
+            Effect.all(
+              [add(db, tx, "before"), add(db, tx, "full"), add(db, tx, "after")].map((write) =>
+                Effect.ignore(write),
+              ),
+            ),
+          )
+          .pipe(Effect.exit);
+        expect(Exit.isFailure(exit)).toBe(true);
+        expect(yield* all(db)).toEqual([]);
+      }),
+    );
     await target.remove();
   });
 });

@@ -18,7 +18,8 @@ export interface Session {
   queries: Queries;
   /**
    * The first statement that failed, even one whose error the caller caught. PostgreSQL gives up
-   * the whole transaction on any failure, so both databases must.
+   * the whole transaction on any failure, so both databases must: no later statement is run, and
+   * each one fails with this same cause.
    */
   failure(): { cause: unknown } | undefined;
   /** `queries` refuses to run from the moment commit or rollback is called. */
@@ -26,6 +27,25 @@ export interface Session {
   rollback(): Promise<void>;
   /** After this, `queries` refuses to run. A broken connection is thrown away. */
   end(broken: boolean): void;
+}
+
+/** What happened to the statements of one transaction or read. */
+export function record(): {
+  failure(): { cause: unknown } | undefined;
+  /** Throws the first failure again, if there was one. */
+  check(): void;
+  failed(cause: unknown): void;
+} {
+  let first: { cause: unknown } | undefined;
+  return {
+    failure: () => first,
+    check() {
+      if (first) throw first.cause;
+    },
+    failed(cause) {
+      first ??= { cause };
+    },
+  };
 }
 
 export interface Driver {

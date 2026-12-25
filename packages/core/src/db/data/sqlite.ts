@@ -4,20 +4,21 @@ import { join } from "node:path";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import type { DatabaseConfig } from "../domain/config.ts";
 import { codeOf } from "./classify.ts";
-import { type Driver, guard, type Queries, type Session } from "./driver.ts";
+import { type Driver, guard, type Queries, record, type Session } from "./driver.ts";
 
-/** The part of the connection that Drizzle uses, closed off once the transaction has ended. */
+/** The part of the connection that Drizzle uses. `check` refuses a statement by throwing. */
 function guarded(
   connection: Database,
   check: () => void,
-  failed: (cause: unknown) => void,
+  statements: ReturnType<typeof record>,
 ): Database {
   const watch = <T>(run: () => T): T => {
     check();
+    statements.check();
     try {
       return run();
     } catch (cause) {
-      failed(cause);
+      statements.failed(cause);
       throw cause;
     }
   };
@@ -64,24 +65,33 @@ export function openSqlite(config: DatabaseConfig): Driver {
   // A second connection never sees what the writer has not committed yet.
   const reader = new Database(file, { readonly: true });
   reader.run("PRAGMA busy_timeout = 1000");
-  const reading = drizzle(reader);
 
   return {
     dialect: "sqlite",
     writers: 1,
     async read<A>(run: (queries: Queries) => PromiseLike<A>): Promise<A> {
-      return await run(reading);
+      const statements = record();
+      const result = await run(drizzle(guarded(reader, () => undefined, statements)));
+      // A failure that the caller caught still fails the read, as it does on PostgreSQL.
+      statements.check();
+      return result;
     },
     async begin(deadline: number): Promise<Session> {
       await lock(writer, deadline);
       const open = guard();
-      let failure: { cause: unknown } | undefined;
-      const failed = (cause: unknown): void => {
-        failure ??= { cause };
+      const statements = record();
+      // Some errors, such as a full disk, end the transaction by themselves. A statement sent
+      // after that would be stored on its own.
+      const check = (): void => {
+        open.check();
+        statements.check();
+        if (!writer.inTransaction) {
+          throw Object.assign(new Error("closed"), { code: "TRANSACTION_CLOSED" });
+        }
       };
       return {
-        queries: drizzle(guarded(writer, open.check, failed)),
-        failure: () => failure,
+        queries: drizzle(guarded(writer, check, statements)),
+        failure: statements.failure,
         async commit() {
           open.end();
           writer.run("COMMIT");

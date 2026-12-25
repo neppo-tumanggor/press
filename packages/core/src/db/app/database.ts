@@ -104,7 +104,7 @@ function create(driver: Driver, busyTimeoutMs: number): Database {
         ).pipe(Effect.exit);
         // Also what the work caught by itself.
         const caught = session.failure();
-        if (caught) failed ??= note(caught.cause);
+        if (caught) failed = note(caught.cause);
         if (Exit.isFailure(exit) || failed) {
           yield* rollback;
           if (Exit.isFailure(exit)) return yield* Effect.failCause(exit.cause);
