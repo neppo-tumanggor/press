@@ -1,0 +1,66 @@
+---
+import { desc, eq } from "drizzle-orm";
+import { image, page } from "../../../db/schema.ts";
+import { database } from "../db.ts";
+
+const db = database();
+const content = db.select().from(page).limit(1).get();
+const picture = db
+  .select()
+  .from(image)
+  .where(eq(image.status, "ready"))
+  .orderBy(desc(image.id))
+  .limit(1)
+  .get();
+
+// Small originals are not enlarged, so several targets can end up with the same real width.
+const sources = new Map<number, string>();
+for (const target of picture?.width ? [480, 960, 1600] : []) {
+  const actual = Math.min(target, picture?.width ?? target);
+  if (!sources.has(actual)) sources.set(actual, `/media/${picture?.id}/${target}.webp`);
+}
+const srcset = [...sources].map(([width, url]) => `${url} ${width}w`).join(", ");
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{content?.title}</title>
+  </head>
+  <body>
+    <main>
+      <h1>{content?.title}</h1>
+      <p>{content?.body}</p>
+      {
+        srcset && (
+          <img
+            src={[...sources.values()][0]}
+            srcset={srcset}
+            sizes="(max-width: 48rem) 100vw, 48rem"
+            width={picture?.width}
+            height={picture?.height}
+            alt=""
+          />
+        )
+      }
+    </main>
+  </body>
+</html>
+
+<style>
+  main {
+    max-width: 48rem;
+    margin: 2rem auto;
+    padding: 0 1rem;
+    font-family: system-ui, sans-serif;
+  }
+  p {
+    white-space: pre-wrap;
+  }
+  img {
+    max-width: 100%;
+    height: auto;
+  }
+</style>

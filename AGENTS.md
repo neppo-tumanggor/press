@@ -4,7 +4,7 @@ Instructions for AI coding agents working in this repository. People are welcome
 
 Press is an open source, self-hosted CMS (MIT). People design pages in a visual editor, publish content, and extend the site with plugins and themes. It must run on one small server: 1 vCPU and 512 MB of RAM.
 
-**Status:** planning. There is no product code yet. The layout and scripts below are the agreed design. Check that a package or script exists before relying on it, and update this file when reality differs.
+**Status:** planning. There is no product code yet; `prototype/` holds throwaway code with its own README. The layout and scripts below are the agreed design. Check that a package or script exists before relying on it, and update this file when reality differs.
 
 ## Priorities
 When goals conflict, prefer them in this order: easy to use, resilient, fast on a small server, secure. Never trade away security silently. Raise the conflict instead.

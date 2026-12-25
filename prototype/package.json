@@ -1,0 +1,26 @@
+{
+  "name": "press-prototype",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun scripts/build.ts",
+    "test": "bun test tests/unit",
+    "test:e2e": "bun test tests/e2e --timeout 120000",
+    "check": "biome check . && tsc --noEmit",
+    "migrations": "drizzle-kit generate",
+    "measure": "bun scripts/measure.ts"
+  },
+  "dependencies": {
+    "@astrojs/node": "11.2.1",
+    "astro": "7.5.2",
+    "drizzle-orm": "0.45.4",
+    "sharp": "0.35.6"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@types/bun": "1.4.5",
+    "drizzle-kit": "0.31.11",
+    "fast-check": "5.0.1",
+    "typescript": "7.1.2"
+  }
+}
