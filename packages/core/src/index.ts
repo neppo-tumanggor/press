@@ -1,2 +1,2 @@
 // Rules and data. No React or Astro.
-export {};
+export * from "./db/index.ts";
