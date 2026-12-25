@@ -101,7 +101,7 @@ Every change follows these steps, on a local computer and in the cloud alike.
 4. **Changelog.** Add an entry in the same branch. See "Changelog and versions".
 5. **Check and review.** See "Before you finish".
 6. **Pull request.** Push the branch and open a pull request on GitHub. Work is not finished while it exists only on one computer. If you cannot reach GitHub, say so instead of stopping silently.
-7. **Merge.** An agent working for the maintainer merges its own pull request once all checks pass, a separate reviewer has no open problems, and the work matches an approved spec or a direct request from the maintainer. Do not ask the maintainer to merge. Everyone else leaves merging to the maintainer. Pull requests from outside contributors also need the maintainer's approval.
+7. **Merge.** An agent working for the maintainer merges its own pull request once all checks pass, a separate reviewer has no open problems, and the work matches an approved spec or a direct request from the maintainer. A check that does not exist yet is reported as not run and does not block. Do not ask the maintainer to merge; a permission prompt from your tool may still appear. Everyone else leaves merging to the maintainer. Pull requests from outside contributors also need the maintainer's approval.
 8. **Close.** Tick finished tasks in `tasks.md` and update the status in `specification-index.md`.
 
 Bugs follow "Fixing bugs" below. Documentation and tool settings do not need a spec, but still need a branch, and end in a pull request.
@@ -124,7 +124,7 @@ Choose the path before changing code. This follows [Kiro bugfix specs](https://k
 | **Bugfix spec** | Any of these is true: the cause is not clear; it touches login, permissions, stored data, publishing, updates, or a plugin taking the site down; an earlier fix broke something else; or the fix needs a written record |
 
 - **Short path:** branch, a test that fails because of the bug, the fix, all tests passing, a changelog entry under Fixed, then a pull request. If it turns out to be harder than expected, stop and switch to a bugfix spec.
-- **Bugfix spec:** `.docs/docs-dev/specs/BUG-<number>-<slug>/` holds `bugfix.md` (what is wrong, what is right, what must not change), `design.md` (proven root cause and the fix), and `tasks.md`. Wait for the maintainer's approval before changing code.
+- **Bugfix spec:** `.docs/docs-dev/specs/BUG-<number>-<slug>/` holds `bugfix.md` (what is wrong, what is right, what must not change), `design.md` (proven root cause and the fix), and `tasks.md`. Wait for the maintainer's approval before changing code. Without `.docs/`, write the same three sections of `bugfix.md` in the issue and wait for approval there.
 - On both paths, the test that shows the bug must fail on the old code first. If it passes, the cause is still wrong, so go back to the analysis.
 - For a bugfix spec, also write tests for the behaviour that must not change, and see them pass on the old code before fixing.
 - Fix only the bug. Large new functionality gets its own feature spec.
@@ -180,5 +180,5 @@ Applies to `packages/ui`, `admin`, `editor`, `renderer`, `web`, and `theme-defau
 ## Before you finish
 1. Run `bun run check`, `bun run test`, and `bun run build`. Run `bun run test:e2e` when interface or routing code changed.
 2. Read your own diff. Look for missing permission checks, unhandled failures, untranslated text, secrets, a missing changelog entry, and unrelated changes.
-3. Have the change reviewed in a separate session, by a person or another agent that did not write it.
+3. Have the final version reviewed in a separate session, by a person or another agent that did not write it. Review again only if it changed afterwards.
 4. In the pull request, explain what changes, why, how to try it, and what was not tested. Add screenshots when the interface changed.

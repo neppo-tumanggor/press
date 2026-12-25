@@ -1,3 +1,6 @@
+# These rules match the start of a command. A force-push flag after the branch name is not
+# forbidden here, but still needs approval through the general "git push" rule.
+#
 # Commands that leave this computer or change dependencies need approval.
 prefix_rule(
     pattern = ["git", "push"],

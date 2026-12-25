@@ -13,6 +13,9 @@ glob_scan_max_depth = 4
 "**/.env" = "deny"
 "**/.env.local" = "deny"
 "**/.env.production" = "deny"
+"**/.env.staging" = "deny"
+"**/.env.development" = "deny"
+"**/.env.test" = "deny"
 
 [permissions.press.network]
 enabled = false
