@@ -75,7 +75,7 @@ jobs:
             if grep --quiet --fixed-strings "$value" scan.log; then
               echo "The scan printed the secret"; exit 1
             fi
-            if [ "$status" -ne 0 ] && grep "leaks found" scan.log; then exit 0; fi
+            if [ "$status" -ne 0 ] && grep "leaks found: [1-9]" scan.log; then exit 0; fi
           done
           echo "The scan missed a planted secret"; cat scan.log; exit 1
       - name: Install Bun
