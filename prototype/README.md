@@ -36,6 +36,8 @@ bun run build
 - A very tall picture gets narrower versions, because a WebP side cannot exceed 16383 pixels.
 - A 16-bit interlaced PNG is refused when it needs more than 96 MB uncompressed (12 megapixels with
   transparency, 16 without), to stay within the memory target.
+- A 24 megapixel progressive CMYK JPEG is still accepted and takes memory just past the target (345 MB
+  in a short run against 340).
 - A web process that hangs without dying is not noticed.
 - Messages are in English only, and there is no upload, login or editor.
 - Not tested on a rented server, on ARM, or with PostgreSQL.
