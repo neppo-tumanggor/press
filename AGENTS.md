@@ -73,9 +73,8 @@ Planned script names, available once the monorepo is set up:
 | `AGENTS.md` | Rules for every AI tool and contributor | Yes |
 | `CHANGELOG.md` | What changed in each version | Yes |
 | `docs/` | Public documentation, in English | Yes |
-| `.docs/` | Planning documents, in Indonesian. Start with `.docs/README.md` | No |
+| `.docs/` | Planning documents, in Indonesian, kept in a separate private repository. Start with `.docs/README.md` and `.docs/catatan-kerja.md` | No |
 | `.docs/docs-dev/specs/` | Specs. `specification-index.md` lists each one and its status | No |
-| `CLAUDE.local.md` | The maintainer's local notes. Read it if it exists, whatever tool you are | No |
 
 Which planning document to read:
 
@@ -90,7 +89,7 @@ Which planning document to read:
 | How is it tested and secured? | `05-rencana-uji.md`, `06-risiko-keamanan.md` |
 | What comes next? | `07-rencana-proyek-rilis.md`, `docs-dev/specs/specification-index.md` |
 
-Never commit `.docs/`, `.docs-master/`, or `CLAUDE.local.md`. If you work for the maintainer and `.docs/` is missing, ask for the latest copy. Outside contributors work from an accepted issue instead of a spec.
+Never commit `.docs/`, `.docs-master/`, or `CLAUDE.local.md`. If you work for the maintainer and `.docs/` is missing, clone the private documents repository into `.docs/`, or ask for access. Pull it before you start, and push document changes there when you finish. Outside contributors work from an accepted issue instead of a spec.
 
 ## Workflow: spec first, then a branch, then a pull request
 Every change follows these steps, on a local computer and in the cloud alike.
