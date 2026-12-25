@@ -1,0 +1,21 @@
+# Loaded only after you trust this project in Codex.
+approval_policy = "on-request"
+default_permissions = "press"
+
+[permissions.press]
+description = "Edit this repository, without reading .env files or using the network."
+extends = ":workspace"
+
+[permissions.press.filesystem]
+glob_scan_max_depth = 4
+
+[permissions.press.filesystem.":workspace_roots"]
+"**/.env" = "deny"
+"**/.env.local" = "deny"
+"**/.env.production" = "deny"
+"**/.env.staging" = "deny"
+"**/.env.development" = "deny"
+"**/.env.test" = "deny"
+
+[permissions.press.network]
+enabled = false

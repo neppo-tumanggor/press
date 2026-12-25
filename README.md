@@ -14,5 +14,7 @@ Press is an open source CMS you host yourself. Design pages in a visual editor, 
 ## Contributing
 Outside code contributions open after the first release. Until then, ideas and questions are welcome in [Issues](https://github.com/neppo-tumanggor/press/issues).
 
+The project rules are in [AGENTS.md](AGENTS.md), for people and AI coding tools. Claude Code, OpenCode, and Codex are configured in this repository.
+
 ## License
 [MIT](LICENSE). An [Indonesian translation](LICENSE.id.md) is included for reference.

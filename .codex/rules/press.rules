@@ -1,0 +1,37 @@
+# These rules match the start of a command. A force-push flag after the branch name is not
+# forbidden here, but still needs approval through the general "git push" rule.
+#
+# Commands that leave this computer or change dependencies need approval.
+prefix_rule(
+    pattern = ["git", "push"],
+    decision = "prompt",
+    justification = "Pushing publishes code to GitHub.",
+    match = ["git push -u origin feat/example"],
+)
+prefix_rule(
+    pattern = ["git", "push", ["--force", "-f", "--force-with-lease"]],
+    decision = "forbidden",
+    justification = "Do not rewrite shared history. Add a new commit instead.",
+    match = ["git push --force origin main"],
+)
+prefix_rule(
+    pattern = ["bun", ["add", "publish"]],
+    decision = "prompt",
+    justification = "New libraries and releases need the maintainer's approval.",
+    match = ["bun add zod"],
+)
+prefix_rule(
+    pattern = ["npm", "publish"],
+    decision = "prompt",
+    justification = "Releases need the maintainer's approval.",
+)
+prefix_rule(
+    pattern = ["gh", "pr", "merge"],
+    decision = "prompt",
+    justification = "Merge only when the conditions in AGENTS.md are met.",
+)
+prefix_rule(
+    pattern = ["gh", "release"],
+    decision = "prompt",
+    justification = "Releases need the maintainer's approval.",
+)
