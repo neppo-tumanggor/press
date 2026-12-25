@@ -104,17 +104,31 @@ Every change follows these steps, on a local computer and in the cloud alike.
 7. **Merge.** Only the maintainer merges.
 8. **Close.** Tick finished tasks in `tasks.md` and update the status in `specification-index.md`.
 
-Small fixes, documentation, and tool settings do not need a spec, but still need a branch and a pull request.
+Bugs follow "Fixing bugs" below. Documentation and tool settings do not need a spec, but still need a branch, and end in a pull request.
 
 - Use Conventional Commits, for example `feat(editor): add stack layout`.
 - Keep pull requests under about 400 changed lines, excluding generated files.
 - Pull requests must make sense without `.docs/`, because most readers cannot see it. Name the spec and explain the reason in the description.
-- A bug fix comes with a test that failed before the fix.
 - Never disable a lint rule, test, or CI check to make it pass.
 - Do not merge, publish, buy anything, or delete data without the maintainer's approval.
 - Do not read `.env` files, force-push, or rewrite shared Git history.
 
-Step-by-step procedures are in `.agents/skills/`: `write-spec`, `implement-task`, `write-tests`, `check`, `review-change`, `prepare-pr`, and `prepare-release`. If your tool does not load skills, read the `SKILL.md` file directly.
+Step-by-step procedures are in `.agents/skills/`: `write-spec`, `implement-task`, `fix-bug`, `write-tests`, `check`, `review-change`, `prepare-pr`, and `prepare-release`. If your tool does not load skills, read the `SKILL.md` file directly.
+
+## Fixing bugs
+Choose the path before changing code. This follows [Kiro bugfix specs](https://kiro.dev/docs/specs/bugfix-specs/).
+
+| Path | Use it when |
+|------|-------------|
+| **Short** | The cause is already clear, the fix is small and local, and nothing in the next row applies |
+| **Bugfix spec** | Any of these is true: the cause is not clear; it touches login, permissions, stored data, publishing, updates, or a plugin taking the site down; an earlier fix broke something else; or the fix needs a written record |
+
+- **Short path:** branch, a test that fails because of the bug, the fix, all tests passing, a changelog entry under Fixed, then a pull request. If it turns out to be harder than expected, stop and switch to a bugfix spec.
+- **Bugfix spec:** `.docs/docs-dev/specs/BUG-<number>-<slug>/` holds `bugfix.md` (what is wrong, what is right, what must not change), `design.md` (proven root cause and the fix), and `tasks.md`. Wait for the maintainer's approval before changing code.
+- On both paths, the test that shows the bug must fail on the old code first. If it passes, the cause is still wrong, so go back to the analysis.
+- For a bugfix spec, also write tests for the behaviour that must not change, and see them pass on the old code before fixing.
+- Fix only the bug. Large new functionality gets its own feature spec.
+- Do not describe an unfixed security problem in a public issue, branch name, or pull request. Tell the maintainer privately.
 
 ## Changelog and versions
 `CHANGELOG.md` is the record behind every version number. Keep it current in every pull request.
