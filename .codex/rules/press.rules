@@ -24,8 +24,8 @@ prefix_rule(
 )
 prefix_rule(
     pattern = ["gh", "pr", "merge"],
-    decision = "forbidden",
-    justification = "Only the maintainer merges pull requests.",
+    decision = "prompt",
+    justification = "Merge only when the conditions in AGENTS.md are met.",
 )
 prefix_rule(
     pattern = ["gh", "release"],

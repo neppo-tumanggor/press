@@ -101,7 +101,7 @@ Every change follows these steps, on a local computer and in the cloud alike.
 4. **Changelog.** Add an entry in the same branch. See "Changelog and versions".
 5. **Check and review.** See "Before you finish".
 6. **Pull request.** Push the branch and open a pull request on GitHub. Work is not finished while it exists only on one computer. If you cannot reach GitHub, say so instead of stopping silently.
-7. **Merge.** Only the maintainer merges.
+7. **Merge.** An agent working for the maintainer merges its own pull request once all checks pass, a separate reviewer has no open problems, and the work matches an approved spec or a direct request from the maintainer. Do not ask the maintainer to merge. Everyone else leaves merging to the maintainer. Pull requests from outside contributors also need the maintainer's approval.
 8. **Close.** Tick finished tasks in `tasks.md` and update the status in `specification-index.md`.
 
 Bugs follow "Fixing bugs" below. Documentation and tool settings do not need a spec, but still need a branch, and end in a pull request.
@@ -110,7 +110,7 @@ Bugs follow "Fixing bugs" below. Documentation and tool settings do not need a s
 - Keep pull requests under about 400 changed lines, excluding generated files.
 - Pull requests must make sense without `.docs/`, because most readers cannot see it. Name the spec and explain the reason in the description.
 - Never disable a lint rule, test, or CI check to make it pass.
-- Do not merge, publish, buy anything, or delete data without the maintainer's approval.
+- Do not release, publish, buy anything, or delete data without the maintainer's approval.
 - Do not read `.env` files, force-push, or rewrite shared Git history.
 
 Step-by-step procedures are in `.agents/skills/`: `write-spec`, `implement-task`, `fix-bug`, `write-tests`, `check`, `review-change`, `prepare-pr`, and `prepare-release`. If your tool does not load skills, read the `SKILL.md` file directly.
