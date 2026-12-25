@@ -1,20 +1,8 @@
 {
-  "extends": [
-    "astro/tsconfigs/strictest",
-    "../../tsconfig.base.json"
-  ],
+  "extends": ["astro/tsconfigs/strictest", "../../tsconfig.base.json"],
   "compilerOptions": {
-    "lib": [
-      "esnext",
-      "dom"
-    ]
+    "lib": ["esnext", "dom"]
   },
-  "include": [
-    ".astro/types.d.ts",
-    "src",
-    "astro.config.mjs"
-  ],
-  "exclude": [
-    "dist"
-  ]
+  "include": [".astro/types.d.ts", "src", "astro.config.mjs"],
+  "exclude": ["dist"]
 }
