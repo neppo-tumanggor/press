@@ -1,0 +1,22 @@
+{
+  "name": "press",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "bun@1.5.0",
+  "engines": {
+    "bun": ">=1.5.0"
+  },
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "bun run --filter @press/web dev",
+    "build": "bun run --filter @press/web build"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3"
+  },
+  "trustedDependencies": []
+}

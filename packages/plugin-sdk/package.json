@@ -1,0 +1,11 @@
+{
+  "name": "@press/plugin-sdk",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Types and tools for plugins and themes.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}
