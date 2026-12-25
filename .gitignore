@@ -1,0 +1,24 @@
+# Internal planning documents, kept out of the repository
+/.docs/
+/.docs-master/
+
+# Personal Claude Code files
+/CLAUDE.local.md
+/.claude/settings.local.json
+/.claude/worktrees/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Dependencies, build output and local data
+node_modules/
+dist/
+.astro/
+coverage/
+playwright-report/
+test-results/
+storybook-static/
+/data/
+*.log
