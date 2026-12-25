@@ -16,7 +16,8 @@
     "build": "bun run --filter @press/web build",
     "check": "bun scripts/check.ts",
     "test": "bun --bun vitest run --coverage",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "licenses": "bun scripts/licenses.ts"
   },
   "devDependencies": {
     "@astrojs/compiler-rs": "0.6.0",
@@ -27,5 +28,8 @@
     "typescript": "6.0.3",
     "vitest": "5.1.2"
   },
-  "trustedDependencies": []
+  "trustedDependencies": [],
+  "overrides": {
+    "domutils": "4.1.2"
+  }
 }
