@@ -8,3 +8,4 @@ All notable changes to Press are recorded here. The format follows [Keep a Chang
 - Project rules for people and AI coding tools, with settings for Claude Code, OpenCode, and Codex.
 - MIT license in English, with an Indonesian translation.
 - README that explains what Press is and its current stage.
+- Prototype in `prototype/` showing that an Astro page, SQLite and image resizing run from one program file within a 512 MB server.

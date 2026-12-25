@@ -1,0 +1,7 @@
+node_modules/
+build/
+dist/
+site/dist/
+site/.astro/
+results/
+data/
