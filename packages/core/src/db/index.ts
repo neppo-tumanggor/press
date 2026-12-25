@@ -12,8 +12,13 @@ export {
   ConstraintViolation,
   DatabaseBusy,
   type DatabaseError,
+  DatabaseTooNew,
   DatabaseUnavailable,
   InvalidConfig,
+  MigrationChanged,
+  type MigrationError,
+  MigrationFailed,
   NestedTransaction,
   QueryFailed,
 } from "./domain/errors.ts";
+export type { Migration } from "./domain/migrations.ts";

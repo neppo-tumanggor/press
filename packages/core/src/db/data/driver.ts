@@ -1,4 +1,5 @@
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
+import type { Migration } from "../domain/migrations.ts";
 
 export type Dialect = "sqlite" | "postgres";
 
@@ -48,7 +49,17 @@ export function record(): {
   };
 }
 
+/**
+ * Applies what `pending` picks from the recorded migrations, all in one database transaction, while
+ * no other process can do the same. It throws what `pending` returns when that is a refusal.
+ */
+export type Migrate = (known: Migration[]) => Promise<string[]>;
+
+/** How long one process waits for another that is migrating, and how long a statement may run. */
+export const MIGRATION_TIMEOUT_MS = 10 * 60_000;
+
 export interface Driver {
+  migrate: Migrate;
   dialect: Dialect;
   /** How many transactions may be open at once in this process. */
   writers: number;

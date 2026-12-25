@@ -25,6 +25,7 @@ const steps: Step[] = [
     cwd: "packages/web",
   },
   { name: "import boundaries", command: ["bun", "scripts/boundaries.ts"] },
+  { name: "migrations", command: ["bun", "packages/core/scripts/db-generate.ts", "--check"] },
 ];
 
 const failed: string[] = [];

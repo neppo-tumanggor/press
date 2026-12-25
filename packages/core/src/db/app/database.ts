@@ -7,10 +7,16 @@ import {
   CommitUnknown,
   DatabaseBusy,
   type DatabaseError,
+  DatabaseTooNew,
   DatabaseUnavailable,
   InvalidConfig,
+  MigrationChanged,
+  type MigrationError,
+  MigrationFailed,
   NestedTransaction,
 } from "../domain/errors.ts";
+import type { Migration } from "../domain/migrations.ts";
+import { MIGRATIONS } from "../migrations/migrations.generated.ts";
 
 export interface Transaction {
   /** Runs queries inside this transaction. A query that fails dooms the whole transaction. */
@@ -19,6 +25,11 @@ export interface Transaction {
 
 export interface Database {
   dialect: Dialect;
+  /**
+   * Applies the migrations that the database does not have yet and returns their names. Run it
+   * before anything else uses the database.
+   */
+  migrate(): Effect.Effect<string[], MigrationError>;
   /** Reads outside any transaction. It cannot change data. */
   read<A>(run: (queries: Queries) => PromiseLike<A>): Effect.Effect<A, DatabaseError>;
   /**
@@ -46,7 +57,7 @@ export function readConfig(
     : Effect.fail(new InvalidConfig({ settings: parsed.invalid }));
 }
 
-function create(driver: Driver, busyTimeoutMs: number): Database {
+function create(driver: Driver, busyTimeoutMs: number, migrations: Migration[]): Database {
   // Writers queue here, so that waiting has a limit and does not block the process.
   const turns = Semaphore.makeUnsafe(driver.writers);
 
@@ -136,6 +147,21 @@ function create(driver: Driver, busyTimeoutMs: number): Database {
 
   return {
     dialect: driver.dialect,
+    // Takes a turn, because SQLite migrates on the connection that commands write with.
+    migrate: () =>
+      turns.withPermits(1)(
+        Effect.uninterruptible(
+          Effect.tryPromise({
+            try: () => driver.migrate(migrations),
+            catch: (cause) =>
+              cause instanceof DatabaseTooNew ||
+              cause instanceof MigrationChanged ||
+              cause instanceof MigrationFailed
+                ? cause
+                : classify(cause).error,
+          }),
+        ),
+      ),
     read: (run) =>
       Effect.tryPromise({
         try: () => driver.read(run),
@@ -161,6 +187,8 @@ function create(driver: Driver, busyTimeoutMs: number): Database {
 /** Opens the configured database for as long as the scope lives. */
 export function openDatabase(
   config: DatabaseConfig,
+  /** Only tests pass their own. */
+  migrations?: Migration[],
 ): Effect.Effect<Database, DatabaseUnavailable, Scope.Scope> {
   const open = Effect.tryPromise({
     try: async () => {
@@ -173,6 +201,8 @@ export function openDatabase(
     catch: (cause) => new DatabaseUnavailable({ reason: codeOf(cause) }),
   });
   return Effect.acquireRelease(open, (driver) => Effect.promise(() => driver.close())).pipe(
-    Effect.map((driver) => create(driver, config.busyTimeoutMs)),
+    Effect.map((driver) =>
+      create(driver, config.busyTimeoutMs, migrations ?? MIGRATIONS[driver.dialect]),
+    ),
   );
 }
