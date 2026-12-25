@@ -1,0 +1,11 @@
+{
+  "name": "@press/plugin-host",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Runs plugins.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

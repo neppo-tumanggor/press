@@ -1,0 +1,16 @@
+{
+  "name": "@press/web",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Astro app.",
+  "type": "module",
+  "scripts": {
+    "dev": "ASTRO_TELEMETRY_DISABLED=1 bun --bun astro dev",
+    "build": "ASTRO_TELEMETRY_DISABLED=1 bun --bun astro build"
+  },
+  "dependencies": {
+    "@astrojs/node": "11.2.1",
+    "astro": "7.5.2"
+  }
+}
