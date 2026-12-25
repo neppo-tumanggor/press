@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Glob } from "bun";
 import * as fc from "fast-check";
@@ -36,6 +36,15 @@ describe("extractRuntime", () => {
       }),
       { numRuns: 20 },
     );
+  });
+
+  // Process ids repeat, above all in containers.
+  test("does not mix in a leftover that carries the current process id", async () => {
+    const data = tempDir();
+    const leftover = join(data, "runtime", `.tmp-${process.pid}`);
+    mkdirSync(leftover, { recursive: true });
+    writeFileSync(join(leftover, "stale.js"), "from an older version");
+    expect(await contents(await extractRuntime(archive, data, "abc"))).toEqual(files);
   });
 
   test("removes the half-written folder of a process that was killed", async () => {

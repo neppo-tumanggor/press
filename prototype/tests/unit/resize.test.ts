@@ -36,6 +36,18 @@ describe("resizeImage", () => {
     );
   }, 120_000);
 
+  // WebP cannot be more than 16383 pixels on a side.
+  test("makes narrower versions of a very tall picture", async () => {
+    const out = tempDir();
+    await resizeImage(await picture(1000, 20000, "png"), out);
+    for (const target of WIDTHS) {
+      const result = await sharp(join(out, `${target}.webp`)).metadata();
+      expect(result.width).toBeLessThanOrEqual(Math.min(1000, target));
+      expect(result.height).toBeLessThanOrEqual(16383);
+      expect(Math.abs(result.height - result.width * 20)).toBeLessThanOrEqual(20);
+    }
+  }, 60_000);
+
   test("accepts exactly 24 megapixels and rejects more", async () => {
     await expect(resizeImage(await picture(6000, 4000, "jpeg"), tempDir())).resolves.toBeDefined();
     const tooLarge = await picture(6000, 4001, "jpeg");

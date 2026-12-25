@@ -8,21 +8,34 @@ export function restartDelay(failures: number) {
 }
 
 export function supervise(name: string, start: () => Bun.Subprocess) {
-  let child: Bun.Subprocess;
+  let child: Bun.Subprocess | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let failures = 0;
   let stopping = false;
 
+  const retry = (startedAt: number, why: string) => {
+    failures = Date.now() - startedAt >= STABLE_MS ? 1 : failures + 1;
+    const delay = restartDelay(failures);
+    console.error(`[press] ${name} process ${why}; restarting in ${delay / 1000}s`);
+    timer = setTimeout(run, delay);
+  };
+
   const run = () => {
     const startedAt = Date.now();
-    child = start();
-    child.exited.then((code) => {
+    let started: Bun.Subprocess;
+    // Starting can fail too, for example when the system is out of memory or processes.
+    try {
+      started = start();
+    } catch (error) {
+      child = undefined;
+      const reason = error instanceof Error ? error.message : String(error);
+      retry(Date.now(), `could not be started (${reason})`);
+      return;
+    }
+    child = started;
+    started.exited.then((code) => {
       if (stopping) return;
-      failures = Date.now() - startedAt >= STABLE_MS ? 1 : failures + 1;
-      const delay = restartDelay(failures);
-      const why = child.signalCode ?? `code ${code}`;
-      console.error(`[press] ${name} process stopped (${why}); restarting in ${delay / 1000}s`);
-      timer = setTimeout(run, delay);
+      retry(startedAt, `stopped (${started.signalCode ?? `code ${code}`})`);
     });
   };
   run();
@@ -31,9 +44,11 @@ export function supervise(name: string, start: () => Bun.Subprocess) {
     async stop() {
       stopping = true;
       clearTimeout(timer);
-      child.kill("SIGTERM");
-      const force = setTimeout(() => child.kill("SIGKILL"), STOP_GRACE_MS);
-      await child.exited;
+      const running = child;
+      if (!running) return;
+      running.kill("SIGTERM");
+      const force = setTimeout(() => running.kill("SIGKILL"), STOP_GRACE_MS);
+      await running.exited;
       clearTimeout(force);
     },
   };

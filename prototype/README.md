@@ -23,15 +23,18 @@ bun run build
 
 ## Check it
 
-| Command | What it does |
-|---------|--------------|
-| `bun run check` | Format, lint and types |
-| `bun run test` | Unit and property tests |
-| `bun run test:e2e` | Tests against the built program (build first) |
-| `bun run measure` | Empty-server start and memory in a 512 MB container (needs Docker and root) |
+| Command            | What it does                                                                |
+| ------------------ | --------------------------------------------------------------------------- |
+| `bun run check`    | Format, lint and types                                                      |
+| `bun run test`     | Unit and property tests                                                     |
+| `bun run test:e2e` | Tests against the built program (build first)                               |
+| `bun run measure`  | Empty-server start and memory in a 512 MB container (needs Docker and root) |
 
 ## Known limits
 
 - Does not start on musl systems such as Alpine; the system reports "no such file or directory".
+- A very tall picture gets narrower versions, because a WebP side cannot exceed 16383 pixels.
+- Some pictures, such as a 24 megapixel interlaced 16-bit PNG, take memory past the 340 MB target.
+- A web process that hangs without dying is not noticed.
 - Messages are in English only, and there is no upload, login or editor.
 - Not tested on a rented server, on ARM, or with PostgreSQL.

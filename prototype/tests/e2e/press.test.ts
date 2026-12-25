@@ -198,19 +198,39 @@ describe("startup", () => {
     expect(folder.error).toContain("Cannot write to the data folder");
   });
 
-  // P1 against the real program: kill the unpacking at different moments.
+  test("ignores settings files in the folder it is started from", async () => {
+    const cwd = tempDir();
+    await Bun.write(join(cwd, "bunfig.toml"), 'preload = ["./extra.js"]\n');
+    await Bun.write(join(cwd, "extra.js"), 'console.log("extra file ran");\n');
+    await Bun.write(join(cwd, ".env"), `PRESS_EXTRACT_TO=${join(cwd, "elsewhere")}\n`);
+    const child = Bun.spawn([BINARY, "--help"], { cwd, stdout: "pipe" });
+    const output = await new Response(child.stdout).text();
+    expect(output).toContain("Usage:");
+    expect(output).not.toContain("extra file ran");
+  });
+
+  // P1 against the real program: kill it once a given number of files are on disk.
   test("P1: recovers when killed while unpacking", async () => {
-    for (const delay of [20, 60, 120, 200, 300, 450]) {
+    for (const enough of [1, 10, 40]) {
       const data = tempDir();
       const child = Bun.spawn([BINARY], {
         env: { ...process.env, PRESS_EXTRACT_TO: data },
         stdout: "ignore",
       });
-      await Bun.sleep(delay);
+      const root = join(data, "runtime");
+      const written = () => {
+        try {
+          return readdirSync(root, { recursive: true }).length;
+        } catch {
+          return 0;
+        }
+      };
+      while (written() <= enough && child.exitCode === null) await Bun.sleep(1);
       child.kill("SIGKILL");
       await child.exited;
+      expect(readdirSync(root).every((name) => name.startsWith(".tmp-"))).toBe(true);
       const next = await startPress(data);
-      expect(readdirSync(join(data, "runtime"))).toHaveLength(1);
+      expect(readdirSync(root)).toHaveLength(1);
       expect((await fetch(next.url)).status).toBe(200);
       await next.stop();
       rmSync(data, { recursive: true, force: true });

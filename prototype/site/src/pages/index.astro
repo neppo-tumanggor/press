@@ -1,6 +1,7 @@
 ---
 import { desc, eq } from "drizzle-orm";
 import { image, page } from "../../../db/schema.ts";
+import { MAX_SIDE } from "../../../worker/limits.ts";
 import { database } from "../db.ts";
 
 const db = database();
@@ -13,10 +14,14 @@ const picture = db
   .limit(1)
   .get();
 
-// Small originals are not enlarged, so several targets can end up with the same real width.
+// Small originals are not enlarged and very tall ones are made narrower, so several targets
+// can end up with the same real width.
+const widest = picture?.width
+  ? Math.min(picture.width, Math.round((MAX_SIDE * picture.width) / (picture.height ?? 1)))
+  : 0;
 const sources = new Map<number, string>();
 for (const target of picture?.width ? [480, 960, 1600] : []) {
-  const actual = Math.min(target, picture?.width ?? target);
+  const actual = Math.min(target, widest);
   if (!sources.has(actual)) sources.set(actual, `/media/${picture?.id}/${target}.webp`);
 }
 const srcset = [...sources].map(([width, url]) => `${url} ${width}w`).join(", ");

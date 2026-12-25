@@ -32,12 +32,32 @@ async function makeInputs() {
     "plain.png": () => base(3).png(),
     "interlaced.png": () => base(3).png({ progressive: true }),
     "photo.webp": () => base(3).webp(),
+    "progressive-444.jpg": () => base(3).jpeg({ progressive: true, chromaSubsampling: "4:4:4" }),
+    "deep-interlaced.png": () => base(4).toColourspace("rgb16").png({ progressive: true }),
   };
   for (const [name, make] of Object.entries(kinds)) {
     const path = join(inputs, name);
     if (!(await Bun.file(path).exists())) await make().toFile(path);
   }
   return Object.keys(kinds);
+}
+
+function pss(pid: number) {
+  const value = /^Pss:\s+(\d+)/m.exec(readFileSync(`/proc/${pid}/smaps_rollup`, "utf8"))?.[1];
+  return Number(value ?? 0) * 1024;
+}
+
+/** Everything in the container, so that running commands such as add-image count too. */
+function memoryWithCommands(cgroup: string) {
+  let total = 0;
+  for (const pid of readFileSync(`${cgroup}/cgroup.procs`, "utf8").split("\n")) {
+    try {
+      // The "-e" processes are this script reading the database, not part of Press.
+      const command = readFileSync(`/proc/${pid}/cmdline`, "utf8");
+      if (pid && !command.split("\0").includes("-e")) total += pss(Number(pid));
+    } catch {}
+  }
+  return total;
 }
 
 /** Highest memory of each kind of process, in bytes. */
@@ -61,8 +81,7 @@ function pressMemory(manager: number) {
   let total = 0;
   for (const pid of family) {
     try {
-      const pss = /^Pss:\s+(\d+)/m.exec(readFileSync(`/proc/${pid}/smaps_rollup`, "utf8"))?.[1];
-      const bytes = Number(pss ?? 0) * 1024;
+      const bytes = pss(pid);
       const command = readFileSync(`/proc/${pid}/cmdline`, "utf8");
       const kind = /(web|worker)\.js/.exec(command)?.[1] ?? "manager";
       peaks[kind] = Math.max(peaks[kind] ?? 0, bytes);
@@ -81,12 +100,15 @@ async function waitForLine(text: string, started: number, times = 1) {
   }
 }
 
-async function sampleFor(manager: number, seconds: number, each?: () => Promise<void>) {
+let cgroup = "";
+let commandPeak = 0;
+
+async function sampleFor(manager: number, seconds: number) {
   let peak = 0;
   const end = Date.now() + seconds * 1000;
   while (Date.now() < end) {
     peak = Math.max(peak, pressMemory(manager));
-    await each?.();
+    if (cgroup) commandPeak = Math.max(commandPeak, memoryWithCommands(cgroup));
     await Bun.sleep(200);
   }
   return peak;
@@ -117,6 +139,7 @@ const addImage = (file: string) =>
   $`docker exec ${NAME} /app/press add-image /in/${file} --data /data`.quiet();
 await addImage(files[0] as string);
 await Bun.sleep(30_000);
+cgroup = `/sys/fs/cgroup/memory/docker/${id}`;
 const idlePeak = await sampleFor(manager, Number(values.idle) * 60);
 console.log(`idle peak ${(idlePeak / MB).toFixed(0)} MB`);
 
@@ -175,7 +198,6 @@ const summary = `const {Database}=require("bun:sqlite");console.log(JSON.stringi
 const images = JSON.parse(
   await $`docker exec -e BUN_BE_BUN=1 ${NAME} /app/press -e ${summary}`.text(),
 );
-const cgroup = `/sys/fs/cgroup/memory/docker/${id}`;
 const read = async (file: string) => ((await Bun.file(file).exists()) ? Bun.file(file).text() : "");
 const oomKills = /oom_kill (\d+)/.exec(await read(`${cgroup}/memory.oom_control`))?.[1] ?? "?";
 const containerPeak = Number(await read(`${cgroup}/memory.max_usage_in_bytes`)) / MB;
@@ -194,6 +216,7 @@ const report = {
   peakPerProcessMB: Object.fromEntries(
     Object.entries(peaks).map(([kind, bytes]) => [kind, Math.round(bytes / MB)]),
   ),
+  peakWithCommandsMB: Math.round(commandPeak / MB),
   containerPeakWithFileCacheMB: Math.round(containerPeak),
   imagesQueued: queued + 1,
   imageStatus: images,

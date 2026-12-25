@@ -1,9 +1,12 @@
 import { mkdir, rename } from "node:fs/promises";
 import { join } from "node:path";
 import sharp from "sharp";
+import { MAX_SIDE } from "./limits.ts";
 
 export const WIDTHS = [480, 960, 1600] as const;
 export const MAX_PIXELS = 24_000_000;
+export { MAX_SIDE };
+
 const FORMATS = new Set(["jpeg", "png", "webp"]);
 
 /** The file itself is the problem, so trying again cannot help. */
@@ -32,7 +35,8 @@ export async function resizeImage(input: string, outDir: string) {
     const partial = join(outDir, `${target}.tmp`);
     await open(input)
       .autoOrient()
-      .resize({ width: target, withoutEnlargement: true })
+      // A very tall picture is made narrower than asked, so that it still fits.
+      .resize({ width: target, height: MAX_SIDE, fit: "inside", withoutEnlargement: true })
       .webp()
       .toFile(partial)
       .catch((error: NodeJS.ErrnoException) => {

@@ -39,6 +39,6 @@ const hash = new Bun.CryptoHasher("sha256")
   .digest("hex")
   .slice(0, 16);
 
-await $`bun build --compile --minify --target=bun-linux-x64-baseline launcher/main.ts --define PRESS_RUNTIME_HASH=${JSON.stringify(hash)} --outfile dist/press`;
+await $`bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --minify --target=bun-linux-x64-baseline launcher/main.ts --define PRESS_RUNTIME_HASH=${JSON.stringify(hash)} --outfile dist/press`;
 const size = Bun.file(join(root, "dist", "press")).size;
 console.log(`dist/press: ${(size / 1e6).toFixed(0)} MB, runtime ${hash}, packages ${[...copied]}`);

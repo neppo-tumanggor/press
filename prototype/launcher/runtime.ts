@@ -19,7 +19,7 @@ function isAlive(pid: number) {
 /** Removes folders left behind by an extraction that was interrupted. */
 function removeLeftovers(root: string) {
   for (const name of readdirSync(root)) {
-    const pid = /^\.tmp-(\d+)$/.exec(name)?.[1];
+    const pid = /^\.tmp-(\d+)(-|$)/.exec(name)?.[1];
     if (pid && !isAlive(Number(pid))) rmSync(join(root, name), { recursive: true, force: true });
   }
 }
@@ -40,7 +40,8 @@ export async function extractRuntime(
   removeLeftovers(root);
   if (existsSync(target)) return target;
 
-  const partial = join(root, `.tmp-${process.pid}`);
+  // Never a name used before: process ids repeat, and a leftover must not be mixed in.
+  const partial = join(root, `.tmp-${process.pid}-${Bun.randomUUIDv7()}`);
   try {
     let count = 0;
     for (const [name, file] of await new Bun.Archive(archive).files()) {
