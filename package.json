@@ -13,10 +13,19 @@
   ],
   "scripts": {
     "dev": "bun run --filter @press/web dev",
-    "build": "bun run --filter @press/web build"
+    "build": "bun run --filter @press/web build",
+    "check": "bun scripts/check.ts",
+    "test": "bun --bun vitest run --coverage",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
-    "typescript": "6.0.3"
+    "@astrojs/compiler-rs": "0.6.0",
+    "@biomejs/biome": "2.6.11",
+    "@playwright/test": "1.66.1",
+    "@types/bun": "1.4.5",
+    "@vitest/coverage-v8": "5.1.2",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
   },
   "trustedDependencies": []
 }

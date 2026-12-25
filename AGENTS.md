@@ -47,7 +47,7 @@ core, ui, plugin-sdk -> no other Press package
 ```
 
 ## Commands
-Use Bun 1.5.0 or newer. `install`, `dev`, and `build` work; `check`, `test`, and `test:e2e` are planned and not available yet.
+Use Bun 1.5.0 or newer. The first `test:e2e` needs a browser: `bunx playwright install chromium`.
 
 | Command | Purpose |
 |---------|---------|
