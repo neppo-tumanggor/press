@@ -63,15 +63,44 @@ test.each([
   expect(checkFile("packages/ui/src/a.ts", source)).toHaveLength(1);
 });
 
+test.each([
+  'import.meta.glob("../../core/src/*.ts");',
+  'import.meta.glob(["./*.ts", "../../core/src/*.ts"]);',
+  'new Worker(new URL("../../core/src/index.ts", import.meta.url));',
+  '/// <reference path="../../core/src/index.ts" />',
+  '/// <reference types="@press/core" />',
+  'import.meta.require("@press/core");',
+  'module.require("@press/core");',
+  'require.resolve("@press/core");',
+  'import { createRequire } from "node:module";',
+  'import "file:///repo/packages/core/src/index.ts";',
+])("ui may not get round the rules with: %s", (source) => {
+  expect(checkFile("packages/ui/src/a.ts", source)).toHaveLength(1);
+});
+
+test.each([
+  '---\nimport "@press/core";\n---\n<p />',
+  '--- \nimport "@press/core";\n--- \n<p />',
+  '<p>{(await import("@press/core")).name}</p>',
+  '<script src="../../core/src/index.ts"></script>',
+  '<script type="module" data-a=">">import "@press/core";</script >',
+  '---\nconst m = import.meta.glob("../../core/src/*.ts");\n---\n<p />',
+  "<p>{[1].map((a: any) => a)}</p>",
+])("ui may not write in .astro: %s", (source) => {
+  expect(checkFile("packages/ui/src/a.astro", source)).toHaveLength(1);
+});
+
+test.each([
+  'import "./b.ts";\nimport.meta.glob(["./*.ts", "!./c.ts"]);',
+  'new URL("./a.png", import.meta.url);',
+])("ui may write: %s", (source) => {
+  expect(checkFile("packages/ui/src/a.ts", source)).toEqual([]);
+});
+
 test("a message names the file and the import", () => {
   expect(checkFile("packages/ui/src/a.ts", 'import "@press/core";')).toEqual([
     'packages/ui/src/a.ts: import "@press/core": ui may not import core',
   ]);
-});
-
-test("frontmatter and script tags of .astro files are checked", () => {
-  const source = '---\nimport "@press/core";\n---\n<p />\n<script>import "@press/web";</script>';
-  expect(checkFile("packages/ui/src/a.astro", source)).toHaveLength(2);
 });
 
 test.each([
@@ -84,6 +113,13 @@ test.each([
   ["src/content/domain/entry.ts", "./slug.ts", true],
   ["src/content/domain/entry.ts", "../app/save.ts", false],
   ["src/content/domain/entry.ts", "../data/entries.ts", false],
+  ["src/content/domain/entry.ts", "../data.ts", false],
+  ["src/content/domain/entry.ts", "../app", false],
+  ["src/content/domain/entry.ts", "../index.ts", false],
+  ["src/content/domain/entry.ts", "../..", false],
+  ["src/content/domain/entry.ts", "../../index.ts", false],
+  ["src/content/domain/entry.ts", "@press/core", false],
+  ["src/content/app/save.ts", "@press/core", false],
 ])("core: %s importing %s is allowed: %s", (file, path, allowed) => {
   const problems = checkFile(`packages/core/${file}`, `import "${path}";`);
   expect(problems.length === 0).toBe(allowed);
