@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, Exit } from "effect";
 import { describe, expect, test } from "vitest";
+import { isSupported } from "../data/postgres.ts";
 import { InvalidConfig } from "../domain/errors.ts";
 import { CREATE_ITEMS } from "../testing/items.ts";
 import { withDatabase } from "../testing/targets.ts";
@@ -39,6 +40,10 @@ describe("opening a database", () => {
     const error = await Effect.runPromise(Effect.scoped(openDatabase(config)).pipe(Effect.flip));
     expect(error._tag).toBe("DatabaseUnavailable");
     expect(`${error.message} ${JSON.stringify(error)}`).not.toContain("hunter2");
+  });
+
+  test("supports PostgreSQL 15 and newer only", () => {
+    expect([140012, 150000, 170004].map(isSupported)).toEqual([false, true, true]);
   });
 
   test("refuses a wrong setting", async () => {

@@ -16,6 +16,12 @@ export type Queries = Pick<
 /** One open transaction. */
 export interface Session {
   queries: Queries;
+  /**
+   * The first statement that failed, even one whose error the caller caught. PostgreSQL gives up
+   * the whole transaction on any failure, so both databases must.
+   */
+  failure(): { cause: unknown } | undefined;
+  /** `queries` refuses to run from the moment commit or rollback is called. */
   commit(): Promise<void>;
   rollback(): Promise<void>;
   /** After this, `queries` refuses to run. A broken connection is thrown away. */
@@ -27,7 +33,8 @@ export interface Driver {
   /** How many transactions may be open at once in this process. */
   writers: number;
   read<A>(run: (queries: Queries) => PromiseLike<A>): Promise<A>;
-  begin(): Promise<Session>;
+  /** `deadline` is the time, as `Date.now()` gives it, when waiting must stop. */
+  begin(deadline: number): Promise<Session>;
   close(): Promise<void>;
 }
 

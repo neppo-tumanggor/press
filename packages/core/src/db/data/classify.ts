@@ -27,21 +27,27 @@ export interface Classified {
   conflict: boolean;
 }
 
+// `pg` puts no code on these, so they are recognised by their text.
+const MESSAGES: [RegExp, string][] = [
+  [/timeout exceeded when trying to connect/, "POOL_TIMEOUT"],
+  [/connection (terminated )?due to connection timeout/i, "CONNECT_TIMEOUT"],
+  [/query read timeout/i, "QUERY_TIMEOUT"],
+  [/connection (terminated|error)|not queryable/i, "CONNECTION_LOST"],
+];
+
 /** The code of a driver error, which Drizzle may have wrapped. */
 export function codeOf(cause: unknown): string {
   const outer = cause as { code?: unknown; cause?: { code?: unknown } } | undefined;
   const code = outer?.cause?.code ?? outer?.code;
-  return typeof code === "string" ? code : "unknown";
+  if (typeof code === "string") return code;
+  const message = String((cause as { cause?: Error })?.cause?.message ?? (cause as Error)?.message);
+  return MESSAGES.find(([pattern]) => pattern.test(message))?.[1] ?? "unknown";
 }
 
 /** True when the connection itself is gone, as opposed to the server refusing a statement. */
 export function isConnectionLoss(cause: unknown): boolean {
-  const code = codeOf(cause);
-  const message = String((cause as { cause?: Error })?.cause?.message ?? (cause as Error)?.message);
-  return (
-    /^(08|57P)/.test(code) ||
-    /^E(CONN|PIPE|TIMEDOUT|HOSTUNREACH|NOTFOUND|AI_AGAIN)/.test(code) ||
-    /connection (terminated|error)|not queryable/i.test(message)
+  return /^(08|57P|CONNECT|QUERY_TIMEOUT|E(CONN|PIPE|TIMEDOUT|HOSTUNREACH|NOTFOUND|AI_AGAIN))/.test(
+    codeOf(cause),
   );
 }
 
@@ -50,8 +56,7 @@ export function classify(cause: unknown): Classified {
   const kind = CONSTRAINTS[code];
   if (kind) return { error: new ConstraintViolation({ kind }), conflict: false };
   if (CONFLICTS.has(code)) return { error: new DatabaseBusy(), conflict: true };
-  const waited = /timeout exceeded when trying to connect/.test(String((cause as Error)?.message));
-  if (waited || code.startsWith("SQLITE_BUSY") || code === "55P03") {
+  if (code === "POOL_TIMEOUT" || code === "55P03" || code.startsWith("SQLITE_BUSY")) {
     return { error: new DatabaseBusy(), conflict: false };
   }
   if (isConnectionLoss(cause)) {

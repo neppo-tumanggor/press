@@ -54,11 +54,14 @@ function create(driver: Driver, busyTimeoutMs: number): Database {
   function attempt<A, E, R>(
     work: (tx: Transaction) => Effect.Effect<A, E, R>,
     again: { wanted: boolean },
+    deadline: number,
   ): Effect.Effect<A, E | DatabaseError, R> {
     let failed: DatabaseError | undefined;
+    let lost = false;
     const note = (cause: unknown): DatabaseError => {
       const { error, conflict } = classify(cause);
       again.wanted ||= conflict;
+      lost ||= isConnectionLoss(cause);
       return error;
     };
 
@@ -77,12 +80,16 @@ function create(driver: Driver, busyTimeoutMs: number): Database {
             },
           }),
       };
-      // A failed rollback leaves the connection in an unknown state, so it is thrown away.
-      const rollback = Effect.promise(() =>
-        session.rollback().catch(() => {
+      // A lost or failed rollback leaves the connection unusable, so it is thrown away.
+      const rollback = Effect.promise(async () => {
+        if (lost) {
           broken = true;
-        }),
-      );
+          return;
+        }
+        await session.rollback().catch(() => {
+          broken = true;
+        });
+      });
       const commit = Effect.tryPromise({
         try: () => session.commit(),
         catch: (cause) => {
@@ -95,6 +102,9 @@ function create(driver: Driver, busyTimeoutMs: number): Database {
         const exit = yield* restore(
           Effect.suspend(() => work(tx)).pipe(Effect.provideService(InTransaction, true)),
         ).pipe(Effect.exit);
+        // Also what the work caught by itself.
+        const caught = session.failure();
+        if (caught) failed ??= note(caught.cause);
         if (Exit.isFailure(exit) || failed) {
           yield* rollback;
           if (Exit.isFailure(exit)) return yield* Effect.failCause(exit.cause);
@@ -109,13 +119,13 @@ function create(driver: Driver, busyTimeoutMs: number): Database {
       restore(
         turns.take(1).pipe(
           Effect.timeoutOrElse({
-            duration: busyTimeoutMs,
+            duration: Math.max(0, deadline - Date.now()),
             orElse: () => Effect.fail(new DatabaseBusy()),
           }),
         ),
       ).pipe(
         Effect.flatMap(() =>
-          Effect.tryPromise({ try: () => driver.begin(), catch: note }).pipe(
+          Effect.tryPromise({ try: () => driver.begin(deadline), catch: note }).pipe(
             Effect.flatMap((session) => run(session, restore)),
             Effect.ensuring(turns.release(1)),
           ),
@@ -134,9 +144,11 @@ function create(driver: Driver, busyTimeoutMs: number): Database {
     transaction: <A, E, R>(work: (tx: Transaction) => Effect.Effect<A, E, R>) =>
       Effect.gen(function* () {
         if (yield* InTransaction) return yield* Effect.fail(new NestedTransaction());
+        // One limit on waiting for the whole command, however often it is run again.
+        const deadline = Date.now() + busyTimeoutMs;
         for (let tries = 0; ; tries++) {
           const again = { wanted: false };
-          const exit = yield* attempt(work, again).pipe(Effect.exit);
+          const exit = yield* attempt(work, again, deadline).pipe(Effect.exit);
           if (Exit.isSuccess(exit)) return exit.value;
           if (!again.wanted || tries >= RETRIES) return yield* Effect.failCause(exit.cause);
           // Commands that clashed should not all come back at the same moment.

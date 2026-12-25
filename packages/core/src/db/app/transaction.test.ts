@@ -1,3 +1,6 @@
+import { Database as Sqlite } from "bun:sqlite";
+import { join } from "node:path";
+import { eq } from "drizzle-orm";
 import { Cause, Data, Effect, Exit, Fiber } from "effect";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import type { Queries } from "../data/driver.ts";
@@ -195,4 +198,158 @@ describe.each(TARGETS)("transactions on $name", ({ create }) => {
       }),
     );
   });
+
+  test("stores nothing from a callback that goes on while the command is being undone", async () => {
+    await run((db) =>
+      Effect.gen(function* () {
+        const items = itemsFor(db.dialect);
+        for (let round = 0; round < 10; round++) {
+          let done: Promise<unknown> = Promise.resolve();
+          const fiber = yield* db
+            .transaction((tx) =>
+              tx.query((q) => {
+                done = (async () => {
+                  for (let n = 0; n < 200; n++) {
+                    await q.insert(items).values({ name: `${round}-${n}`, count: n });
+                    await Bun.sleep(0);
+                  }
+                })();
+                return done;
+              }),
+            )
+            .pipe(Effect.forkChild);
+          yield* Effect.sleep(3);
+          yield* Fiber.interrupt(fiber);
+          yield* Effect.promise(() => done.catch(() => "refused"));
+        }
+        expect(yield* all(db)).toEqual([]);
+      }),
+    );
+  });
+
+  test("stores nothing from a second query when the first one failed", async () => {
+    await run((db) =>
+      Effect.gen(function* () {
+        yield* db.transaction((tx) => add(db, tx, "taken"));
+        for (let round = 0; round < 10; round++) {
+          const exit = yield* db
+            .transaction((tx) =>
+              Effect.all(
+                [add(db, tx, "taken"), add(db, tx, `a${round}`), add(db, tx, `b${round}`)],
+                { concurrency: "unbounded" },
+              ),
+            )
+            .pipe(Effect.exit);
+          expect(Exit.isFailure(exit)).toBe(true);
+        }
+        expect(yield* all(db)).toHaveLength(1);
+      }),
+    );
+  });
+
+  test("fails a command whose work caught a failed query by itself", async () => {
+    await run((db) =>
+      Effect.gen(function* () {
+        yield* db.transaction((tx) => add(db, tx, "taken"));
+        const error = yield* db
+          .transaction((tx) =>
+            Effect.gen(function* () {
+              yield* add(db, tx, "important");
+              yield* tx.query(async (q) => {
+                const again = q.insert(itemsFor(db.dialect)).values({ name: "taken", count: 0 });
+                return await Promise.resolve(again).then(
+                  () => "stored",
+                  () => "caught",
+                );
+              });
+            }),
+          )
+          .pipe(Effect.flip);
+        expect(error).toMatchObject({ _tag: "ConstraintViolation", kind: "unique" });
+        expect(yield* all(db)).toHaveLength(1);
+      }),
+    );
+  });
+
+  // Each command reads both rows and changes another one. Only running them one after another
+  // keeps the rule that at least one row stays at 1.
+  test("keeps a rule over several rows between commands at the same time", async () => {
+    await run((db) =>
+      Effect.gen(function* () {
+        const items = itemsFor(db.dialect);
+        yield* db.transaction((tx) =>
+          Effect.all([add(db, tx, "first", 1), add(db, tx, "second", 1)]),
+        );
+        let runs = 0;
+        const leave = (name: string) =>
+          db.transaction((tx) =>
+            Effect.gen(function* () {
+              runs++;
+              const rows = yield* tx.query((q) => q.select().from(items).limit(10));
+              yield* Effect.sleep(50);
+              if (rows.filter((row) => row.count === 1).length < 2) return;
+              yield* tx.query((q) => q.update(items).set({ count: 0 }).where(eq(items.name, name)));
+            }),
+          );
+        yield* Effect.all([leave("first"), leave("second")], { concurrency: "unbounded" });
+        expect((yield* all(db)).filter((row) => row.count === 1)).toHaveLength(1);
+        // PostgreSQL lets both run and then asks one to run again.
+        expect(runs).toBe(db.dialect === "postgres" ? 3 : 2);
+      }),
+    );
+  });
 });
+
+const sqlite = TARGETS.filter((target) => target.name === "sqlite");
+const postgres = TARGETS.filter((target) => target.name === "postgres");
+
+describe.each(sqlite)("another process on $name", ({ create }) => {
+  test("waits for its lock without freezing, then fails as busy", async () => {
+    const target = await create();
+    await target.sql(CREATE_ITEMS);
+    const other = new Sqlite(join(target.config.dataDir, "press.db"));
+    await withDatabase({ ...target.config, busyTimeoutMs: 300 }, (db) =>
+      Effect.gen(function* () {
+        other.run("BEGIN IMMEDIATE");
+        let ticks = 0;
+        const timer = setInterval(() => ticks++, 5);
+        const started = Date.now();
+        const error = yield* db.transaction(() => Effect.void).pipe(Effect.flip);
+        clearInterval(timer);
+        expect(error._tag).toBe("DatabaseBusy");
+        expect(Date.now() - started).toBeLessThan(600);
+        expect(ticks).toBeGreaterThan(20);
+        other.run("ROLLBACK");
+        yield* db.transaction((tx) => add(db, tx, "after"));
+      }),
+    );
+    other.close();
+    await target.remove();
+  });
+});
+
+describe.skipIf(postgres.length === 0).each(postgres)(
+  "a lost connection on $name",
+  ({ create }) => {
+    test("says that the result of COMMIT is unknown, and carries on", async () => {
+      const target = await create();
+      await target.sql(CREATE_ITEMS);
+      await withDatabase(target.config, (db) =>
+        Effect.gen(function* () {
+          const stop = () =>
+            target.sql(
+              "SELECT pg_terminate_backend(pid) FROM pg_stat_activity " +
+                "WHERE datname = current_database() AND pid <> pg_backend_pid()",
+            );
+          const error = yield* db
+            .transaction((tx) => add(db, tx, "lost").pipe(Effect.andThen(Effect.promise(stop))))
+            .pipe(Effect.flip);
+          expect(error._tag).toBe("CommitUnknown");
+          yield* db.transaction((tx) => add(db, tx, "next"));
+          expect(yield* all(db)).toEqual([{ name: "next", count: 0 }]);
+        }),
+      );
+      await target.remove();
+    });
+  },
+);
