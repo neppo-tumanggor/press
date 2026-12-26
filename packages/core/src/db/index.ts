@@ -4,6 +4,8 @@ export {
   readConfig,
   type Transaction,
 } from "./app/database.ts";
+export { publish } from "./app/publish.ts";
+export { defineTables, newId } from "./app/tables.ts";
 export type { Dialect, Queries } from "./data/driver.ts";
 export type { DatabaseConfig } from "./domain/config.ts";
 export {
@@ -21,4 +23,5 @@ export {
   NestedTransaction,
   QueryFailed,
 } from "./domain/errors.ts";
+export type { NewEvent } from "./domain/events.ts";
 export { code, endsTransaction, type Migration } from "./domain/migrations.ts";
