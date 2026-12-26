@@ -4,7 +4,7 @@ Instructions for AI coding agents working in this repository. People are welcome
 
 Press is an open source, self-hosted CMS (MIT). People design pages in a visual editor, publish content, and extend the site with plugins and themes. It must run on one small server: 1 vCPU and 512 MB of RAM.
 
-**Status:** setting up the foundation. The packages exist but are still empty, apart from a placeholder page in `packages/web`; `prototype/` holds throwaway code with its own README and is not a workspace. The layout and scripts below are the agreed design. Check that a package or script exists before relying on it, and update this file when reality differs.
+**Status:** setting up the foundation. `packages/core` has its database layer (`db`), `packages/web` a placeholder page, and the other packages are still empty; `prototype/` holds throwaway code with its own README and is not a workspace. The layout and scripts below are the agreed design. Check that a package or script exists before relying on it, and update this file when reality differs.
 
 ## Priorities
 When goals conflict, prefer them in this order: easy to use, resilient, fast on a small server, secure. Never trade away security silently. Raise the conflict instead.
@@ -165,6 +165,7 @@ Press uses SQLite in `PRESS_DATA_DIR` (default `./data`), or PostgreSQL 15 or ne
 - Write each table twice, in `data/tables.sqlite.ts` and `data/tables.pg.ts`, and pick them with `defineTables`. Then run `bun run db:generate` and commit the result.
 - Write each query once, with Drizzle's builder and `await`. Do not use `.all()`, `.get()`, `.run()`, or SQL of one database.
 - Types per column: SQLite `integer` with mode `timestamp_ms` or `boolean`, and `text` with mode `json`; PostgreSQL `timestamp` with time zone and precision 3, `boolean`, and `jsonb`. `integer` holds 32 bits on PostgreSQL. Text may not contain the NUL character, and dates before the year 100 are not supported.
+- The databases sort and match differently: give NULLs a place of their own when ordering, and do not rely on `like` ignoring or keeping case.
 - No foreign keys between the tables of different modules.
 - Never edit a migration that was released. Put each trigger of a hand-written migration in a part of its own.
 - Record events with `publish` inside the same transaction as the change.
