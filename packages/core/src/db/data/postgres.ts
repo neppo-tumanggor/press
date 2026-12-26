@@ -16,6 +16,27 @@ import {
 /** Version 14 is no longer supported by its authors. */
 const MINIMUM_VERSION = 150000;
 const CONNECTIONS = 5;
+// The type numbers of `json` and `jsonb`.
+const JSON_TYPES = new Set([114, 3802]);
+
+/**
+ * `pg` reads JSON into values, and Drizzle then reads a string among them a second time, so that
+ * "123" comes back as a number. Handing Drizzle the text makes it read once.
+ */
+function readJsonOnce(config: unknown): unknown {
+  const query = config as { types?: pg.CustomTypesConfig };
+  const types = query.types;
+  if (!types) return config;
+  const asText = (text: string): string => text;
+  return {
+    ...query,
+    types: {
+      getTypeParser: (type: number, format?: "text" | "binary") =>
+        JSON_TYPES.has(type) ? asText : types.getTypeParser(type, format as "text"),
+    },
+  };
+}
+
 /** Any fixed number: processes that migrate the same database wait for each other on it. */
 const MIGRATION_LOCK = 7_376_101;
 
@@ -88,7 +109,9 @@ export async function openPostgres(config: DatabaseConfig & { url: string }): Pr
           // Checked when the statement is sent, not when it was asked for.
           open.check();
           statements.check();
-          return (client.query(...args) as unknown as Promise<unknown>).catch((cause: unknown) => {
+          const [config, ...values] = args as unknown[];
+          const send = client.query.bind(client) as (...all: unknown[]) => Promise<unknown>;
+          return send(readJsonOnce(config), ...values).catch((cause: unknown) => {
             statements.failed(cause);
             throw cause;
           });
@@ -150,7 +173,8 @@ export async function openPostgres(config: DatabaseConfig & { url: string }): Pr
           for (const statement of statements) await run(statement);
           // Rules that wait until COMMIT are checked here, where the migration can be named.
           await run("SET CONSTRAINTS ALL IMMEDIATE");
-          // The next migration must find them as they were, or a new site would behave differently.
+          // Otherwise deferred links would be checked at once in the next migration, and a new site,
+          // which runs them all together, would behave differently.
           await run("SET CONSTRAINTS ALL DEFERRED");
           await run("RELEASE SAVEPOINT migration");
           await run("INSERT INTO migrations VALUES ($1, $2, now())", [name, hash]);

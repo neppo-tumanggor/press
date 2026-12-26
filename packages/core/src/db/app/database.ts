@@ -19,6 +19,7 @@ import type { Migration } from "../domain/migrations.ts";
 import { MIGRATIONS } from "../migrations/migrations.generated.ts";
 
 export interface Transaction {
+  dialect: Dialect;
   /** Runs queries inside this transaction. A query that fails dooms the whole transaction. */
   query<A>(run: (queries: Queries) => PromiseLike<A>): Effect.Effect<A, DatabaseError>;
 }
@@ -82,6 +83,7 @@ function create(driver: Driver, busyTimeoutMs: number, migrations: Migration[]):
     ) => {
       let broken = false;
       const tx: Transaction = {
+        dialect: driver.dialect,
         query: (queries) =>
           Effect.tryPromise({
             try: async () => await queries(session.queries),
