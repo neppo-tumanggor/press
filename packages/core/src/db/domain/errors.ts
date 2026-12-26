@@ -45,6 +45,28 @@ export class CommitUnknown extends Data.TaggedError("CommitUnknown")<{ code: str
   }
 }
 
+/** The database has migrations that this version of Press does not know. */
+export class DatabaseTooNew extends Data.TaggedError("DatabaseTooNew")<{ names: string[] }> {
+  override get message(): string {
+    return `The database was changed by a newer version of Press (${this.names.join(", ")})`;
+  }
+}
+
+export class MigrationChanged extends Data.TaggedError("MigrationChanged")<{ name: string }> {
+  override get message(): string {
+    return `Migration ${this.name} is not the one that was applied to this database`;
+  }
+}
+
+export class MigrationFailed extends Data.TaggedError("MigrationFailed")<{
+  name: string;
+  code: string;
+}> {
+  override get message(): string {
+    return `Migration ${this.name} failed (${this.code}); nothing was changed`;
+  }
+}
+
 export class NestedTransaction extends Data.TaggedError("NestedTransaction")<Record<never, never>> {
   override get message(): string {
     return "A transaction cannot be opened inside another one";
@@ -58,3 +80,5 @@ export type DatabaseError =
   | QueryFailed
   | CommitUnknown
   | NestedTransaction;
+
+export type MigrationError = DatabaseTooNew | MigrationChanged | MigrationFailed | DatabaseError;

@@ -17,7 +17,9 @@
     "check": "bun scripts/check.ts",
     "test": "bun --bun vitest run --coverage",
     "test:e2e": "playwright test",
-    "licenses": "bun scripts/licenses.ts"
+    "licenses": "bun scripts/licenses.ts",
+    "db:generate": "bun packages/core/scripts/db-generate.ts",
+    "db:migrate": "bun packages/core/scripts/db-migrate.ts"
   },
   "devDependencies": {
     "@astrojs/compiler-rs": "0.6.0",

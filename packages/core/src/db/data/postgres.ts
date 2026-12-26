@@ -1,12 +1,23 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import type { DatabaseConfig } from "../domain/config.ts";
-import { isConnectionLoss } from "./classify.ts";
-import { type Driver, guard, type Queries, record, type Session } from "./driver.ts";
+import { MigrationFailed } from "../domain/errors.ts";
+import { type Applied, type Migration, pending } from "../domain/migrations.ts";
+import { codeOf, isConnectionLoss } from "./classify.ts";
+import {
+  type Driver,
+  guard,
+  MIGRATION_TIMEOUT_MS,
+  type Queries,
+  record,
+  type Session,
+} from "./driver.ts";
 
 /** Version 14 is no longer supported by its authors. */
 const MINIMUM_VERSION = 150000;
 const CONNECTIONS = 5;
+/** Any fixed number: processes that migrate the same database wait for each other on it. */
+const MIGRATION_LOCK = 7_376_101;
 
 export function isSupported(versionNumber: number): boolean {
   return versionNumber >= MINIMUM_VERSION;
@@ -114,7 +125,50 @@ export async function openPostgres(config: DatabaseConfig & { url: string }): Pr
     };
   }
 
+  async function migrate(known: Migration[]): Promise<string[]> {
+    const client = await pool.connect();
+    // Waiting for another process and changing a large table both take longer than a query may.
+    const run = (text: string, values: unknown[] = []) =>
+      client.query({ text, values, query_timeout: MIGRATION_TIMEOUT_MS } as pg.QueryConfig);
+    let done = false;
+    try {
+      // Read committed, so that the list read after the lock includes what the other one did.
+      await run("BEGIN ISOLATION LEVEL READ COMMITTED; SET LOCAL synchronous_commit = on");
+      await run(`SET LOCAL statement_timeout = ${MIGRATION_TIMEOUT_MS}`);
+      await run(`SELECT pg_advisory_xact_lock(${MIGRATION_LOCK})`);
+      await run(
+        "CREATE TABLE IF NOT EXISTS migrations " +
+          "(name text PRIMARY KEY, hash text NOT NULL, applied_at timestamptz(3) NOT NULL)",
+      );
+      const { rows } = await run("SELECT name, hash FROM migrations");
+      const todo = pending(known, rows as Applied[]);
+      if (!Array.isArray(todo)) throw todo;
+      for (const { name, hash, statements } of todo) {
+        try {
+          // Releasing it fails if a statement ended the transaction in a way that was not noticed.
+          await run("SAVEPOINT migration");
+          for (const statement of statements) await run(statement);
+          // Rules that wait until COMMIT are checked here, where the migration can be named.
+          await run("SET CONSTRAINTS ALL IMMEDIATE");
+          // The next migration must find them as they were, or a new site would behave differently.
+          await run("SET CONSTRAINTS ALL DEFERRED");
+          await run("RELEASE SAVEPOINT migration");
+          await run("INSERT INTO migrations VALUES ($1, $2, now())", [name, hash]);
+        } catch (error) {
+          throw new MigrationFailed({ name, code: codeOf(error) });
+        }
+      }
+      await run("COMMIT");
+      done = true;
+      return todo.map(({ name }) => name);
+    } finally {
+      // Closing the connection rolls back whatever is still open.
+      client.release(!done);
+    }
+  }
+
   return {
+    migrate,
     dialect: "postgres",
     // One connection stays free for reading.
     writers: CONNECTIONS - 1,
