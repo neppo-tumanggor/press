@@ -176,6 +176,28 @@ describe.each(TARGETS)("migrations on $name", ({ name, create }) => {
     expect(error).toMatchObject({ _tag: "NestedTransaction" });
   });
 
+  test.runIf(name === "postgres")(
+    "keeps deferred links deferred for later migrations",
+    async () => {
+      const link = migration(
+        "0001_link",
+        "CREATE TABLE later (id integer PRIMARY KEY, " +
+          "parent integer REFERENCES parents (id) DEFERRABLE INITIALLY DEFERRED)",
+      );
+      const fill = migration(
+        "0002_fill",
+        "INSERT INTO later VALUES (1, 7)",
+        "INSERT INTO parents VALUES (7)",
+      );
+      expect(await migrate([parents, link, fill])).toHaveLength(3);
+      const orphan = migration("0003_orphan", "INSERT INTO later VALUES (2, 99)");
+      expect(await refuse([parents, link, fill, orphan])).toMatchObject({
+        _tag: "MigrationFailed",
+        name: "0003_orphan",
+      });
+    },
+  );
+
   test("applies the stored migrations of Press", async () => {
     const stored = MIGRATIONS[name];
     expect(await migrate(stored)).toEqual(stored.map((m) => m.name));

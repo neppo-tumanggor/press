@@ -88,7 +88,9 @@ async function verify(): Promise<string[]> {
       }
       for (const { name, statements } of listed) {
         if (statements.some(endsTransaction)) {
-          problems.push(`${folder}/${name} may not begin, commit or roll back a transaction.`);
+          problems.push(
+            `${folder}/${name} may not begin, commit or roll back a transaction. Put a trigger in a part of its own.`,
+          );
         }
       }
     }
@@ -101,11 +103,22 @@ async function verify(): Promise<string[]> {
   return problems;
 }
 
+/** How many migrations are stored for both databases together. */
+async function count(): Promise<number> {
+  const lists = await Promise.all(DIALECTS.map(({ folder }) => read(join(root, stored, folder))));
+  return lists.flat().length;
+}
+
 if (!check) {
+  const before = await count();
   for (const { folder, dialect, tables } of DIALECTS) {
     generate(dialect, tables, join(stored, folder), true);
   }
   await Bun.write(generated, await render());
+  // A mistyped option makes drizzle-kit do nothing and still end with code 0.
+  if (extra.length > 0 && (await count()) === before) {
+    fail(`Nothing was generated. Check the options: ${extra.join(" ")}`);
+  }
 }
 const problems = await verify();
 if (problems.length > 0) fail(problems.join("\n"));

@@ -145,9 +145,14 @@ export async function openPostgres(config: DatabaseConfig & { url: string }): Pr
       if (!Array.isArray(todo)) throw todo;
       for (const { name, hash, statements } of todo) {
         try {
+          // Releasing it fails if a statement ended the transaction in a way that was not noticed.
+          await run("SAVEPOINT migration");
           for (const statement of statements) await run(statement);
           // Rules that wait until COMMIT are checked here, where the migration can be named.
           await run("SET CONSTRAINTS ALL IMMEDIATE");
+          // The next migration must find them as they were, or a new site would behave differently.
+          await run("SET CONSTRAINTS ALL DEFERRED");
+          await run("RELEASE SAVEPOINT migration");
           await run("INSERT INTO migrations VALUES ($1, $2, now())", [name, hash]);
         } catch (error) {
           throw new MigrationFailed({ name, code: codeOf(error) });
