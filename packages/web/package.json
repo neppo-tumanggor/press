@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@astrojs/node": "11.2.1",
+    "@press/core": "workspace:*",
     "astro": "7.5.2"
   },
   "devDependencies": {

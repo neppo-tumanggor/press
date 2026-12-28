@@ -4,6 +4,7 @@ export {
   readConfig,
   type Transaction,
 } from "./app/database.ts";
+export { databaseReady, migrateSite } from "./app/health.ts";
 export {
   claimOutbox,
   finishOutbox,
@@ -16,7 +17,7 @@ export {
 export { publish } from "./app/publish.ts";
 export { defineTables, newId } from "./app/tables.ts";
 export type { Dialect, Queries } from "./data/driver.ts";
-export type { DatabaseConfig } from "./domain/config.ts";
+export { type DatabaseConfig, parseConfig } from "./domain/config.ts";
 export {
   CommitUnknown,
   type ConstraintKind,
