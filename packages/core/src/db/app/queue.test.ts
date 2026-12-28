@@ -139,6 +139,20 @@ describe.each(TARGETS)("queue on $name", ({ create }) => {
         expect(afterFail).not.toBe(failed);
         const empty = yield* listJobs(db);
         expect(empty.filter((job) => job.dedupeKey === "same")).toHaveLength(2);
+
+        const [left, right] = yield* Effect.all(
+          [
+            db.transaction((tx) =>
+              enqueue(tx, { type: "send", payload: { n: 5 }, dedupeKey: "pair" }),
+            ),
+            db.transaction((tx) =>
+              enqueue(tx, { type: "send", payload: { n: 6 }, dedupeKey: "pair" }),
+            ),
+          ],
+          { concurrency: 2 },
+        );
+        expect(left).toBe(right);
+        expect((yield* listJobs(db)).filter((job) => job.dedupeKey === "pair")).toHaveLength(1);
       }),
     );
   });
@@ -446,12 +460,24 @@ describe.each(TARGETS)("queue on $name", ({ create }) => {
           const fiber = yield* runWorker(db, stop.signal).pipe(Effect.forkChild);
           yield* started.await;
           const writers = db.dialect === "sqlite" ? 1 : 4;
+          const ready = yield* Latch.make();
+          let opened = 0;
           const holders = yield* Effect.forEach(Array.from({ length: writers }), () =>
-            db.transaction(() => free.await).pipe(Effect.forkChild),
+            db
+              .transaction(() =>
+                Effect.gen(function* () {
+                  opened += 1;
+                  if (opened === writers) yield* ready.open;
+                  yield* free.await;
+                }),
+              )
+              .pipe(Effect.forkChild),
           );
+          yield* ready.await;
           yield* go.open;
           // Longer than busyTimeoutMs, so the finish write returns DatabaseBusy and is retried.
           yield* Effect.sleep(400);
+          expect((yield* listJobs(db))[0]).toMatchObject({ status: "running", attempts: 0 });
           yield* free.open;
           yield* Effect.forEach(holders, Fiber.join);
           yield* Effect.sleep(300);
@@ -474,23 +500,35 @@ describe.each(TARGETS)("queue on $name", ({ create }) => {
           yield* db.migrate();
           const free = yield* Latch.make();
           const writers = db.dialect === "sqlite" ? 1 : 4;
+          const ready = yield* Latch.make();
+          let opened = 0;
           const holders = yield* Effect.forEach(Array.from({ length: writers }), () =>
-            db.transaction(() => free.await).pipe(Effect.forkChild),
+            db
+              .transaction(() =>
+                Effect.gen(function* () {
+                  opened += 1;
+                  if (opened === writers) yield* ready.open;
+                  yield* free.await;
+                }),
+              )
+              .pipe(Effect.forkChild),
           );
+          yield* ready.await;
           registerJob("ok", {
             timeout: Duration.seconds(1),
             run: () => Effect.void,
           });
-          const id = yield* db
-            .transaction((tx) => enqueue(tx, { type: "ok", payload: 1 }))
-            .pipe(Effect.catch(() => Effect.succeed("")));
           const stop = new AbortController();
           const fiber = yield* runWorker(db, stop.signal).pipe(Effect.forkChild);
           yield* Effect.sleep(400);
+          const stopping = new AbortController();
+          const blocked = yield* runWorker(db, stopping.signal).pipe(Effect.forkChild);
+          yield* Effect.sleep(80);
+          stopping.abort();
+          yield* Fiber.join(blocked);
           yield* free.open;
           yield* Effect.forEach(holders, Fiber.join);
-          const stored =
-            id || (yield* db.transaction((tx) => enqueue(tx, { type: "ok", payload: 1 })));
+          const stored = yield* db.transaction((tx) => enqueue(tx, { type: "ok", payload: 1 }));
           yield* Effect.sleep(400);
           stop.abort();
           yield* Fiber.join(fiber);

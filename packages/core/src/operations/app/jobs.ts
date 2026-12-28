@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, lte } from "drizzle-orm";
 import { Effect } from "effect";
-import { type Database, DatabaseBusy, type DatabaseError, defineTables } from "../../db/index.ts";
+import { type Database, type DatabaseError, defineTables } from "../../db/index.ts";
 import { jobs as inPostgres } from "../data/tables.pg.ts";
 import { jobs as inSqlite } from "../data/tables.sqlite.ts";
 
@@ -109,13 +109,7 @@ export function claimJob(
           .returning({ id: rows(db).id }),
       ),
     )
-    .pipe(
-      Effect.map((updated) => updated.length === 1),
-      Effect.catchIf(
-        (error) => error instanceof DatabaseBusy,
-        () => Effect.succeed(false),
-      ),
-    );
+    .pipe(Effect.map((updated) => updated.length === 1));
 }
 
 export function finishJob(

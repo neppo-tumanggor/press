@@ -61,10 +61,7 @@ export function processOnce(
       const handler = next.kind === "job" ? jobHandler(next.type) : eventHandler(next.type);
       if (!handler) return false;
       const lockedUntil = new Date(clock.now().getTime() + Duration.toMillis(handler.timeout));
-      const claimed =
-        next.kind === "job"
-          ? yield* claimJob(db, next.id, lockedUntil)
-          : yield* claimOutbox(db, next.id, lockedUntil);
+      const claimed = yield* claimReady(db, next, lockedUntil);
       if (!claimed) continue;
       yield* runClaimed(db, next, handler, clock);
       return true;
@@ -94,10 +91,7 @@ export function runWorker(
         continue;
       }
       const lockedUntil = new Date(clock.now().getTime() + Duration.toMillis(handler.timeout));
-      const claimed =
-        next.kind === "job"
-          ? yield* claimJob(db, next.id, lockedUntil)
-          : yield* claimOutbox(db, next.id, lockedUntil);
+      const claimed = yield* claimReady(db, next, lockedUntil, signal);
       if (!claimed) continue;
       held = { kind: next.kind, id: next.id };
       // raceFirst, so a failed finish ends the worker instead of waiting for abort.
@@ -158,6 +152,32 @@ function pickReady(
     Effect.catchIf(
       (error) => error instanceof DatabaseBusy && !signal?.aborted,
       () => Effect.sleep(20).pipe(Effect.andThen(pickReady(db, clock, signal))),
+    ),
+    Effect.catchIf(
+      (error) => error instanceof DatabaseBusy && !!signal?.aborted,
+      () => Effect.succeed(undefined),
+    ),
+  );
+}
+
+function claimReady(
+  db: Database,
+  next: Candidate,
+  lockedUntil: Date,
+  signal?: AbortSignal,
+): Effect.Effect<boolean, DatabaseError> {
+  const claim =
+    next.kind === "job"
+      ? claimJob(db, next.id, lockedUntil)
+      : claimOutbox(db, next.id, lockedUntil);
+  return claim.pipe(
+    Effect.catchIf(
+      (error) => error instanceof DatabaseBusy && !signal?.aborted,
+      () => Effect.sleep(20).pipe(Effect.andThen(claimReady(db, next, lockedUntil, signal))),
+    ),
+    Effect.catchIf(
+      (error) => error instanceof DatabaseBusy && !!signal?.aborted,
+      () => Effect.succeed(false),
     ),
   );
 }

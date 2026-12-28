@@ -87,7 +87,36 @@ export function enqueue(
         .limit(1),
     );
     const winner = again[0];
-    if (!winner) return yield* Effect.fail(new DatabaseBusy());
-    return winner.id;
+    if (winner) return winner.id;
+    // The winner finished between the conflict and this read, so the key is free again.
+    const retryId = newId();
+    const retried = yield* tx.query((q) =>
+      q
+        .insert(jobs)
+        .values({
+          id: retryId,
+          type: parsed.data.type,
+          status: "pending",
+          payload: parsed.data.payload,
+          attempts: 0,
+          runAt: parsed.data.runAt ?? now,
+          createdAt: now,
+          dedupeKey,
+        })
+        .onConflictDoNothing()
+        .returning({ id: jobs.id }),
+    );
+    const storedAgain = retried[0];
+    if (storedAgain) return storedAgain.id;
+    const last = yield* tx.query((q) =>
+      q
+        .select({ id: jobs.id })
+        .from(jobs)
+        .where(and(eq(jobs.dedupeKey, dedupeKey), inArray(jobs.status, ["pending", "running"])))
+        .limit(1),
+    );
+    const late = last[0];
+    if (!late) return yield* Effect.fail(new DatabaseBusy());
+    return late.id;
   });
 }

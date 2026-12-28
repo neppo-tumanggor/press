@@ -3,7 +3,7 @@ import { and, asc, eq, inArray, lte } from "drizzle-orm";
 import { Effect } from "effect";
 import { outbox as inPostgres } from "../data/tables.pg.ts";
 import { outbox as inSqlite } from "../data/tables.sqlite.ts";
-import { DatabaseBusy, type DatabaseError } from "../domain/errors.ts";
+import type { DatabaseError } from "../domain/errors.ts";
 import type { Database, Transaction } from "./database.ts";
 import { defineTables } from "./tables.ts";
 
@@ -143,13 +143,7 @@ function claim(db: Database, id: string, lockedUntil: Date): Effect.Effect<boole
         .returning({ id: rows(db).id }),
     ),
   );
-  return update.pipe(
-    Effect.map((updated) => updated.length === 1),
-    Effect.catchIf(
-      (error) => error instanceof DatabaseBusy,
-      () => Effect.succeed(false),
-    ),
-  );
+  return update.pipe(Effect.map((updated) => updated.length === 1));
 }
 
 function release(tx: Transaction, db: Database, id: string): Effect.Effect<void, DatabaseError> {
