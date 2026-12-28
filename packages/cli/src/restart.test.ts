@@ -4,9 +4,11 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
+import { createPostgres, dropPostgres, postgresUrl } from "./test-db.ts";
 
 const main = new URL("./main.ts", import.meta.url).pathname;
 const roots: string[] = [];
+const databases: string[] = [];
 const running: { kill(signal?: NodeJS.Signals): void; exited: Promise<number> }[] = [];
 
 afterEach(async () => {
@@ -16,6 +18,7 @@ afterEach(async () => {
     child.kill("SIGKILL");
   }
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  for (const name of databases.splice(0)) await dropPostgres(name);
 }, 20_000);
 
 async function folder(): Promise<string> {
@@ -100,35 +103,82 @@ async function groupPids(dataDir: string, needle: string): Promise<number[]> {
   return found;
 }
 
-function siteEnv(dataDir: string, port: number, extra: Record<string, string> = {}) {
+function siteEnv(dataDir: string, port: number, extra: Record<string, string> = {}, url?: string) {
   const env: Record<string, string | undefined> = {
     ...process.env,
     PRESS_DATA_DIR: dataDir,
     PRESS_PORT: String(port),
     ...extra,
   };
-  delete env.PRESS_DATABASE_URL;
+  if (url) env.PRESS_DATABASE_URL = url;
+  else delete env.PRESS_DATABASE_URL;
   return env;
 }
 
-test("PRESS_WEB_PROCESSES=2 starts two web processes and one background process", {
-  timeout: 40_000,
-}, async () => {
+async function withPostgres(): Promise<string | undefined> {
+  const created = await createPostgres();
+  if (!created) return undefined;
+  databases.push(created.name);
+  return created.url;
+}
+
+async function insertJob(dataDir: string, id: string, type: string, url?: string): Promise<void> {
+  if (url) {
+    const db = new Bun.SQL(url);
+    await db.unsafe(
+      "INSERT INTO jobs (id, type, status, payload, attempts, run_at, created_at) VALUES ($1, $2, 'pending', '{}'::jsonb, 0, NOW(), NOW())",
+      [id, type],
+    );
+    await db.close();
+    return;
+  }
+  const db = new Sqlite(join(dataDir, "press.db"));
+  const now = Date.now();
+  db.run(
+    "INSERT INTO jobs (id, type, status, payload, attempts, run_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    [id, type, "pending", "{}", 0, now, now],
+  );
+  db.close();
+}
+
+async function jobRow(
+  dataDir: string,
+  id: string,
+  url?: string,
+): Promise<{ status: string; attempts: number } | undefined> {
+  if (url) {
+    const db = new Bun.SQL(url);
+    const rows = (await db.unsafe("SELECT status, attempts FROM jobs WHERE id = $1", [id])) as {
+      status: string;
+      attempts: number;
+    }[];
+    await db.close();
+    return rows[0];
+  }
+  const db = new Sqlite(join(dataDir, "press.db"));
+  const row = db
+    .query<{ status: string; attempts: number }, [string]>(
+      "SELECT status, attempts FROM jobs WHERE id = ?",
+    )
+    .get(id);
+  db.close();
+  return row ?? undefined;
+}
+
+async function twoWebProcesses(url?: string): Promise<void> {
   const dataDir = await folder();
   const port = await freePair();
-  start(siteEnv(dataDir, port, { PRESS_WEB_PROCESSES: "2" }));
+  start(siteEnv(dataDir, port, { PRESS_WEB_PROCESSES: "2" }, url));
   await waitHealth(port);
   await waitHealth(port + 1);
   expect(await groupPids(dataDir, "web.ts")).toHaveLength(2);
   expect(await groupPids(dataDir, "background.ts")).toHaveLength(1);
-});
+}
 
-test("a dead background or web process is started again within 5 seconds", {
-  timeout: 40_000,
-}, async () => {
+async function restartDeadProcesses(url?: string): Promise<void> {
   const dataDir = await folder();
   const port = await freePort();
-  const manager = start(siteEnv(dataDir, port, { PRESS_TEST_HOLD: "1" }));
+  const manager = start(siteEnv(dataDir, port, { PRESS_TEST_HOLD: "1" }, url));
   await waitHealth(port);
 
   const background = await groupPid(dataDir, "background.ts");
@@ -156,20 +206,14 @@ test("a dead background or web process is started again within 5 seconds", {
   await waitHealth(port, 5_000);
   expect(await groupPid(dataDir, "background.ts")).toBe(held);
 
-  const db = new Sqlite(join(dataDir, "press.db"));
-  const now = Date.now();
-  db.run(
-    "INSERT INTO jobs (id, type, status, payload, attempts, run_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-    ["echo-1", "echo", "pending", "{}", 0, now, now],
-  );
+  const echoId = crypto.randomUUID();
+  await insertJob(dataDir, echoId, "echo", url);
   const wrapper = await groupPid(dataDir, "web.ts");
   process.kill(wrapper, "SIGKILL");
   const doneBy = Date.now() + 5_000;
   let echoed = false;
   while (Date.now() < doneBy) {
-    const row = db
-      .query<{ status: string }, []>("SELECT status FROM jobs WHERE id = 'echo-1'")
-      .get();
+    const row = await jobRow(dataDir, echoId, url);
     if (row?.status === "done") {
       echoed = true;
       break;
@@ -178,7 +222,6 @@ test("a dead background or web process is started again within 5 seconds", {
   }
   expect(echoed).toBe(true);
   await waitHealth(port, 5_000);
-  db.close();
 
   manager.kill("SIGKILL");
   await manager.exited;
@@ -195,33 +238,23 @@ test("a dead background or web process is started again within 5 seconds", {
     await Bun.sleep(50);
   }
   expect(stopped).toBe(true);
-});
+}
 
-test("a stop runs the web shutdown hook, finishes within 10 seconds, and returns a held job", {
-  timeout: 40_000,
-}, async () => {
+async function stopReturnsHeldJob(url?: string): Promise<void> {
   const dataDir = await folder();
   const port = await freePort();
   const mark = join(dataDir, "shutdown.mark");
   const manager = start(
-    siteEnv(dataDir, port, { PRESS_TEST_HOLD: "1", PRESS_SHUTDOWN_MARK: mark }),
+    siteEnv(dataDir, port, { PRESS_TEST_HOLD: "1", PRESS_SHUTDOWN_MARK: mark }, url),
   );
   await waitHealth(port);
 
-  const db = new Sqlite(join(dataDir, "press.db"));
-  const now = Date.now();
-  db.run(
-    "INSERT INTO jobs (id, type, status, payload, attempts, run_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-    ["hold-1", "hold", "pending", "{}", 0, now, now],
-  );
+  const holdId = crypto.randomUUID();
+  await insertJob(dataDir, holdId, "hold", url);
   const claimed = Date.now() + 5_000;
   let runningJob = false;
   while (Date.now() < claimed) {
-    const row = db
-      .query<{ status: string; attempts: number }, []>(
-        "SELECT status, attempts FROM jobs WHERE id = 'hold-1'",
-      )
-      .get();
+    const row = await jobRow(dataDir, holdId, url);
     if (row?.status === "running") {
       runningJob = true;
       expect(row.attempts).toBe(0);
@@ -236,11 +269,33 @@ test("a stop runs the web shutdown hook, finishes within 10 seconds, and returns
   await manager.exited;
   expect(Date.now() - started).toBeLessThan(10_000);
   expect(await Bun.file(mark).text()).toBe("stopped");
-  const row = db
-    .query<{ status: string; attempts: number }, []>(
-      "SELECT status, attempts FROM jobs WHERE id = 'hold-1'",
-    )
-    .get();
-  db.close();
-  expect(row).toEqual({ status: "pending", attempts: 0 });
+  expect(await jobRow(dataDir, holdId, url)).toEqual({ status: "pending", attempts: 0 });
+}
+
+test("PRESS_WEB_PROCESSES=2 starts two web processes and one background process", {
+  timeout: 40_000,
+}, async () => {
+  await twoWebProcesses();
 });
+
+test("a dead background or web process is started again within 5 seconds", {
+  timeout: 40_000,
+}, async () => {
+  await restartDeadProcesses();
+});
+
+test("a stop runs the web shutdown hook, finishes within 10 seconds, and returns a held job", {
+  timeout: 40_000,
+}, async () => {
+  await stopReturnsHeldJob();
+});
+
+test.skipIf(!postgresUrl)(
+  "PRESS_WEB_PROCESSES, restart, and stop work on PostgreSQL",
+  { timeout: 90_000 },
+  async () => {
+    await twoWebProcesses(await withPostgres());
+    await restartDeadProcesses(await withPostgres());
+    await stopReturnsHeldJob(await withPostgres());
+  },
+);
