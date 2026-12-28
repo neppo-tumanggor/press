@@ -11,6 +11,7 @@ const exported = [
   "error-state",
   "language-picker",
   "theme-switch",
+  "panel",
 ];
 
 test("every exported component has a Storybook story", async () => {

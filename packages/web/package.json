@@ -11,8 +11,13 @@
   },
   "dependencies": {
     "@astrojs/node": "11.2.1",
+    "@astrojs/react": "7.1.10",
+    "@press/admin": "workspace:*",
     "@press/core": "workspace:*",
-    "astro": "7.5.2"
+    "@press/ui": "workspace:*",
+    "astro": "7.5.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@astrojs/check": "0.9.12"

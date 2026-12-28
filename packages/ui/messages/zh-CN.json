@@ -15,5 +15,11 @@
   "empty_title": "这里还没有内容",
   "empty_body": "有可显示的内容时，会显示在这里。",
   "loading": "加载中",
-  "field_required": "请填写此栏。"
+  "field_required": "请填写此栏。",
+  "language": "语言",
+  "theme": "外观",
+  "nav_dashboard": "仪表盘",
+  "panel_overview": "概览",
+  "panel_activity": "动态",
+  "create_page": "创建页面"
 }
