@@ -31,6 +31,13 @@ export const MIGRATIONS: Record<"sqlite" | "postgres", Migration[]> = {
       "statements": [
         "CREATE TABLE `settings` (\n\t`key` text PRIMARY KEY NOT NULL,\n\t`value` text NOT NULL,\n\t`updated_at` integer NOT NULL\n);\n"
       ]
+    },
+    {
+      "name": "0003_mail-send",
+      "hash": "5147aab2a3f0b5926b2dc3d251e44a86355738296dfeda5a61c27ee4a32afb31",
+      "statements": [
+        "CREATE TABLE `email_sends` (\n\t`job_id` text PRIMARY KEY NOT NULL,\n\t`sent_at` integer NOT NULL\n);\n"
+      ]
     }
   ],
   "postgres": [
@@ -61,6 +68,13 @@ export const MIGRATIONS: Record<"sqlite" | "postgres", Migration[]> = {
       "hash": "100339c3ee200f965fc396a47b1929daac477b90d67899ac9f25dcdce12cd20e",
       "statements": [
         "CREATE TABLE \"settings\" (\n\t\"key\" text PRIMARY KEY NOT NULL,\n\t\"value\" text NOT NULL,\n\t\"updated_at\" timestamp (3) with time zone NOT NULL\n);\n"
+      ]
+    },
+    {
+      "name": "0003_mail-send",
+      "hash": "1dc098dab43f0933dbb10226146f3de3013ea0086094f598bee6429ac689a9e3",
+      "statements": [
+        "CREATE TABLE \"email_sends\" (\n\t\"job_id\" uuid PRIMARY KEY NOT NULL,\n\t\"sent_at\" timestamp (3) with time zone NOT NULL\n);\n"
       ]
     }
   ]

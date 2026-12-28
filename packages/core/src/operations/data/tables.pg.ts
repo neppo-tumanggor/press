@@ -38,3 +38,8 @@ export const settings = pgTable("settings", {
   value: text("value").notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true, precision: 3 }).notNull(),
 });
+
+export const emailSends = pgTable("email_sends", {
+  jobId: uuid("job_id").primaryKey(),
+  sentAt: timestamp("sent_at", { withTimezone: true, precision: 3 }).notNull(),
+});

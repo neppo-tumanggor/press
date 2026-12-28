@@ -22,6 +22,13 @@
       "when": 1798488466002,
       "tag": "0002_mail-settings",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1798490713670,
+      "tag": "0003_mail-send",
+      "breakpoints": true
     }
   ]
 }

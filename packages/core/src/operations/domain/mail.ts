@@ -36,6 +36,17 @@ export interface MailSettingsView {
 
 export const mailAddress = address;
 
+export const mailMessageInput = z.strictObject({
+  to: address,
+  subject: z.string().trim().min(1).max(200),
+  text: z.string().min(1).max(100_000),
+});
+
+export type MailMessage = z.infer<typeof mailMessageInput>;
+
+export const MAIL_JOB = "email.send";
+export const MAIL_TIMEOUT_MS = 30_000;
+
 export const MAIL_KEYS = {
   host: "mail.host",
   port: "mail.port",

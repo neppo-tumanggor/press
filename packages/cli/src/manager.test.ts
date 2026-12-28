@@ -94,7 +94,12 @@ async function locksMigratesAndAnswers(url?: string): Promise<void> {
       .map((row) => row.name);
     db.close();
   }
-  expect(names).toEqual(["0000_outbox", "0001_jobs-outbox", "0002_mail-settings"]);
+  expect(names).toEqual([
+    "0000_outbox",
+    "0001_jobs-outbox",
+    "0002_mail-settings",
+    "0003_mail-send",
+  ]);
   const health = await fetch(`http://127.0.0.1:${port}/_press/health`);
   expect(health.status).toBe(200);
   expect(await health.text()).toBe("ready");
