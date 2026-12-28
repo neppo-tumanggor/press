@@ -2,11 +2,7 @@ export { startWorker } from "./app/background.ts";
 export { enqueue, type NewJob } from "./app/enqueue.ts";
 export { type JobRecord, listJobs } from "./app/jobs.ts";
 export { log } from "./app/log.ts";
-export {
-  readMailPassword,
-  readMailSettings,
-  saveMailSettings,
-} from "./app/mail-settings.ts";
+export { readMailSettings, saveMailSettings } from "./app/mail-settings.ts";
 export {
   type JobHandler,
   registerEvent,

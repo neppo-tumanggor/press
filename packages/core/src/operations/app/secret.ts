@@ -21,12 +21,16 @@ export function loadSecret(
     try: async () => {
       const fromEnv = env.PRESS_SECRET;
       if (fromEnv !== undefined && fromEnv !== "") return keyFromSecret(fromEnv);
-      await mkdir(dataDir, { recursive: true });
+      await mkdir(dataDir, { recursive: true, mode: 0o700 });
+      await chmod(dataDir, 0o700);
       const path = join(dataDir, FILE);
-      try {
+      const readKey = async (): Promise<Buffer> => {
         const stored = (await readFile(path, "utf8")).trim();
         if (stored === "") throw new Error("empty");
         return keyFromSecret(stored);
+      };
+      try {
+        return await readKey();
       } catch (cause) {
         const code = (cause as NodeJS.ErrnoException).code;
         if (code !== "ENOENT") {
@@ -34,9 +38,14 @@ export function loadSecret(
         }
       }
       const created = randomBytes(32).toString("hex");
-      await writeFile(path, `${created}\n`, { mode: 0o600 });
-      await chmod(path, 0o600);
-      return keyFromSecret(created);
+      try {
+        await writeFile(path, `${created}\n`, { mode: 0o600, flag: "wx" });
+        await chmod(path, 0o600);
+        return keyFromSecret(created);
+      } catch (cause) {
+        if ((cause as NodeJS.ErrnoException).code !== "EEXIST") throw cause;
+        return await readKey();
+      }
     },
     catch: () => new SecretUnavailable({ reason: "unreadable" }),
   });

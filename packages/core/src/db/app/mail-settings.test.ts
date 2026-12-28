@@ -4,7 +4,6 @@ import {
   type Actor,
   loadSecret,
   ROLES,
-  readMailPassword,
   readMailSettings,
   saveMailSettings,
 } from "../../operations/index.ts";
@@ -33,25 +32,40 @@ describe.each(TARGETS)("mail settings on $name", ({ create }) => {
   afterEach(() => target.remove());
 
   test("stores settings and never returns the password", async () => {
-    await run((db) =>
-      Effect.gen(function* () {
-        const key = yield* loadSecret(target.config.dataDir, { PRESS_SECRET: "a".repeat(64) });
-        const saved = yield* saveMailSettings(db, admin, sample, key);
-        expect(saved).toEqual({
-          host: sample.host,
-          port: sample.port,
-          encryption: sample.encryption,
-          username: sample.username,
-          fromAddress: sample.fromAddress,
-          fromName: sample.fromName,
-          passwordSet: true,
-        });
-        expect(JSON.stringify(saved)).not.toContain(sample.password);
-        const read = yield* readMailSettings(db, admin);
-        expect(read).toEqual(saved);
-        expect(yield* readMailPassword(db, key)).toBe(sample.password);
-      }),
-    );
+    const lines: string[] = [];
+    const write = process.stdout.write.bind(process.stdout);
+    process.stdout.write = ((chunk: string | Uint8Array) => {
+      lines.push(String(chunk));
+      return true;
+    }) as typeof process.stdout.write;
+    try {
+      await run((db) =>
+        Effect.gen(function* () {
+          const key = yield* loadSecret(target.config.dataDir, { PRESS_SECRET: "a".repeat(64) });
+          const saved = yield* saveMailSettings(db, admin, sample, key);
+          expect(saved).toEqual({
+            host: sample.host,
+            port: sample.port,
+            encryption: sample.encryption,
+            username: sample.username,
+            fromAddress: sample.fromAddress,
+            fromName: sample.fromName,
+            passwordSet: true,
+          });
+          expect(JSON.stringify(saved)).not.toContain(sample.password);
+          const read = yield* readMailSettings(db, admin);
+          expect(read).toEqual(saved);
+        }),
+      );
+      const stored = await target.rows("SELECT value FROM settings WHERE key = 'mail.password'");
+      expect(stored).toHaveLength(1);
+      expect(String(stored[0]?.value)).not.toBe(sample.password);
+      expect(String(stored[0]?.value).startsWith("v1:")).toBe(true);
+      expect(lines.join("")).not.toContain(sample.password);
+      expect(lines.join("")).not.toContain("a".repeat(64));
+    } finally {
+      process.stdout.write = write;
+    }
     expect((await target.columns("settings")).sort()).toEqual([
       "key true",
       "updated_at true",
@@ -106,7 +120,6 @@ describe.each(TARGETS)("mail settings on $name", ({ create }) => {
         for (let i = 0; i < 12; i++) {
           const password = `p-${i}-${Math.random().toString(36).slice(2)}`;
           yield* saveMailSettings(db, admin, { ...sample, password }, key);
-          expect(yield* readMailPassword(db, key)).toBe(password);
           const view = yield* readMailSettings(db, admin);
           expect(JSON.stringify(view)).not.toContain(password);
         }
