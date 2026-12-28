@@ -5,7 +5,7 @@ async function expectNoViolations(page: Page): Promise<void> {
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();
-  expect(results.violations).toEqual([]);
+  expect(results.violations.map((violation) => violation.id)).toEqual([]);
 }
 
 test("the dashboard meets WCAG 2.2 AA in light mode", async ({ page }) => {
