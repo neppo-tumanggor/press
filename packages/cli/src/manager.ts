@@ -49,6 +49,7 @@ export async function runManager(
 
   const children: Child[] = [];
   const groupFile = `${database.dataDir}/press.children`;
+  await Bun.write(groupFile, "");
   const watchdog = Bun.spawn(
     [process.execPath, join(here, "watchdog.ts"), String(process.pid), groupFile],
     { detached: true, stdout: "ignore", stderr: "ignore" },
@@ -79,17 +80,34 @@ export async function runManager(
     return code === 0 ? 1 : code;
   } finally {
     watchdog.kill("SIGKILL");
+    await Bun.write(groupFile, "");
     locked.release();
   }
 }
 
 async function halt(children: Child[]): Promise<void> {
   for (const child of children) killGroup(child.pid, "SIGTERM");
-  const finished = Promise.all(children.map((child) => child.exited)).then(() => true);
-  const timedOut = Bun.sleep(10_000).then(() => false);
-  if (!(await Promise.race([finished, timedOut]))) {
-    for (const child of children) killGroup(child.pid, "SIGKILL");
-    await Promise.all(children.map((child) => child.exited));
+  if (await waitGroups(children, 10_000)) return;
+  for (const child of children) killGroup(child.pid, "SIGKILL");
+  await waitGroups(children, 1_000);
+}
+
+async function waitGroups(children: Child[], ms: number): Promise<boolean> {
+  const deadline = Date.now() + ms;
+  while (Date.now() < deadline) {
+    if (children.every((child) => !groupAlive(child.pid))) return true;
+    await Bun.sleep(50);
+  }
+  return children.every((child) => !groupAlive(child.pid));
+}
+
+function groupAlive(pid: number): boolean {
+  try {
+    process.kill(-pid, 0);
+    return true;
+  } catch (cause) {
+    void cause;
+    return false;
   }
 }
 

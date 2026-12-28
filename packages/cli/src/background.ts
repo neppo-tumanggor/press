@@ -10,3 +10,4 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
 }
 
 await startWorker(stop.signal);
+process.exit(0);

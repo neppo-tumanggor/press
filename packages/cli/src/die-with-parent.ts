@@ -18,5 +18,5 @@ export function dieWithParent(): void {
   }
   setInterval(() => {
     if (process.ppid !== parent) process.exit(1);
-  }, 200);
+  }, 200).unref();
 }

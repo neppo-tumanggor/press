@@ -116,6 +116,10 @@ test("locks, migrates once, and answers health", { timeout: 40_000 }, async () =
     await Bun.sleep(50);
   }
   expect(restarted).toBe(true);
+  const started = Date.now();
+  again.kill("SIGTERM");
+  await again.exited;
+  expect(Date.now() - started).toBeLessThan(3_000);
 });
 
 test("health is unavailable when the database cannot be read", async () => {
