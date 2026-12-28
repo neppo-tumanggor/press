@@ -18,13 +18,15 @@ export interface FolderLock {
 export function lockDataDir(dataDir: string): FolderLock | { error: string } {
   try {
     mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-  } catch {
+  } catch (cause) {
+    void cause;
     return { error: "The data folder cannot be written" };
   }
   let fd: number;
   try {
     fd = openSync(join(dataDir, "press.lock"), "a+", 0o600);
-  } catch {
+  } catch (cause) {
+    void cause;
     return { error: "The data folder cannot be written" };
   }
   if (libc.symbols.flock(fd, LOCK_EX | LOCK_NB) !== 0) {

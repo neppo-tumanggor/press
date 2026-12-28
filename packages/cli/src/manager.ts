@@ -6,8 +6,8 @@ import { lockDataDir } from "./lock.ts";
 import { portFree } from "./port.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const webRoot = join(here, "../../web");
 const background = join(here, "background.ts");
+const web = join(here, "web.ts");
 
 export interface Child {
   pid: number;
@@ -48,11 +48,13 @@ export async function runManager(
   }
 
   const children: Child[] = [];
-  const stop = () => {
-    for (const child of children) child.kill("SIGTERM");
-  };
-  process.on("SIGTERM", stop);
-  process.on("SIGINT", stop);
+  const stop = () => halt(children);
+  process.on("SIGTERM", () => {
+    void stop();
+  });
+  process.on("SIGINT", () => {
+    void stop();
+  });
 
   try {
     children.push(spawnBackground(env));
@@ -60,19 +62,27 @@ export async function runManager(
     for (let i = 0; i < webProcesses; i++) {
       const ready = await waitHealth(port + i);
       if (!ready) {
-        stop();
+        await halt(children);
         fail("The web process did not become ready");
         return 1;
       }
     }
     log("info", { event: "ready", web: webProcesses, background: 1 });
     const code = await Promise.race(children.map((child) => child.exited));
-    stop();
-    await Promise.all(children.map((child) => child.exited));
+    await halt(children);
     return code === 0 ? 1 : code;
   } finally {
     locked.release();
   }
+}
+
+async function halt(children: Child[]): Promise<void> {
+  for (const child of children) child.kill("SIGTERM");
+  const finished = Promise.all(children.map((child) => child.exited)).then(() => true);
+  const timedOut = Bun.sleep(10_000).then(() => false);
+  if (await Promise.race([finished, timedOut])) return;
+  for (const child of children) child.kill("SIGKILL");
+  await Promise.all(children.map((child) => child.exited));
 }
 
 function spawnBackground(env: Record<string, string | undefined>): Child {
@@ -87,25 +97,11 @@ function spawnBackground(env: Record<string, string | undefined>): Child {
 
 function spawnWeb(env: Record<string, string | undefined>, port: number): Child {
   return wrap(
-    Bun.spawn(
-      [
-        process.execPath,
-        "--bun",
-        "astro",
-        "dev",
-        "--host",
-        "127.0.0.1",
-        "--port",
-        String(port),
-        "--ignore-lock",
-      ],
-      {
-        cwd: webRoot,
-        env: { ...childEnv(env), ASTRO_TELEMETRY_DISABLED: "1" },
-        stdout: "inherit",
-        stderr: "inherit",
-      },
-    ),
+    Bun.spawn([process.execPath, web, String(port)], {
+      env: childEnv(env),
+      stdout: "inherit",
+      stderr: "inherit",
+    }),
   );
 }
 
@@ -132,8 +128,8 @@ async function waitHealth(port: number): Promise<boolean> {
     try {
       const response = await fetch(`http://127.0.0.1:${port}/_press/health`);
       if (response.status === 200) return true;
-    } catch {
-      // The web process is still starting.
+    } catch (cause) {
+      void cause;
     }
     await Bun.sleep(50);
   }

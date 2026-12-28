@@ -17,7 +17,7 @@ afterEach(async () => {
     child.kill("SIGKILL");
   }
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
-});
+}, 20_000);
 
 async function folder(): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), "press-cli-"));
@@ -41,11 +41,17 @@ function freePort(): Promise<number> {
   });
 }
 
-test("locks, migrates once, and answers health", { timeout: 20_000 }, async () => {
+test("locks, migrates once, and answers health", { timeout: 40_000 }, async () => {
   const dataDir = await folder();
   const port = await freePort();
+  const env: Record<string, string | undefined> = {
+    ...process.env,
+    PRESS_DATA_DIR: dataDir,
+    PRESS_PORT: String(port),
+  };
+  delete env.PRESS_DATABASE_URL;
   const manager = Bun.spawn([process.execPath, main], {
-    env: { ...process.env, PRESS_DATA_DIR: dataDir, PRESS_PORT: String(port) },
+    env,
     stdout: "ignore",
     stderr: "ignore",
   });
@@ -58,8 +64,8 @@ test("locks, migrates once, and answers health", { timeout: 20_000 }, async () =
         ready = true;
         break;
       }
-    } catch {
-      // Still starting.
+    } catch (cause) {
+      void cause;
     }
     await Bun.sleep(50);
   }
@@ -74,6 +80,39 @@ test("locks, migrates once, and answers health", { timeout: 20_000 }, async () =
   const health = await fetch(`http://127.0.0.1:${port}/_press/health`);
   expect(health.status).toBe(200);
   expect(await health.text()).toBe("ready");
+
+  manager.kill("SIGKILL");
+  await manager.exited;
+  const gone = Date.now() + 5_000;
+  while (Date.now() < gone) {
+    try {
+      await fetch(`http://127.0.0.1:${port}/_press/health`);
+    } catch (cause) {
+      void cause;
+      break;
+    }
+    await Bun.sleep(50);
+  }
+  const again = Bun.spawn([process.execPath, main], {
+    env,
+    stdout: "ignore",
+    stderr: "ignore",
+  });
+  running.push(again);
+  const restart = Date.now() + 15_000;
+  let restarted = false;
+  while (Date.now() < restart) {
+    try {
+      if ((await fetch(`http://127.0.0.1:${port}/_press/health`)).status === 200) {
+        restarted = true;
+        break;
+      }
+    } catch (cause) {
+      void cause;
+    }
+    await Bun.sleep(50);
+  }
+  expect(restarted).toBe(true);
 });
 
 test("health is unavailable when the database cannot be read", async () => {
