@@ -13,6 +13,7 @@
   ],
   "scripts": {
     "dev": "bun run --filter @press/web dev",
+    "press": "bun packages/cli/src/main.ts",
     "build": "bun run --filter @press/web build",
     "check": "bun scripts/check.ts",
     "test": "bun --bun vitest run --coverage",

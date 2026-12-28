@@ -1,3 +1,4 @@
+export { startWorker } from "./app/background.ts";
 export { enqueue, type NewJob } from "./app/enqueue.ts";
 export { type JobRecord, listJobs } from "./app/jobs.ts";
 export { log } from "./app/log.ts";

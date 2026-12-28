@@ -1,0 +1,84 @@
+import { Database as Sqlite } from "bun:sqlite";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { databaseReady } from "@press/core";
+import { afterEach, expect, test } from "vitest";
+
+const main = new URL("./main.ts", import.meta.url).pathname;
+const roots: string[] = [];
+const running: { kill(signal?: NodeJS.Signals): void; exited: Promise<number> }[] = [];
+
+afterEach(async () => {
+  for (const child of running.splice(0)) {
+    child.kill("SIGTERM");
+    await Promise.race([child.exited, Bun.sleep(12_000)]);
+    child.kill("SIGKILL");
+  }
+  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+});
+
+async function folder(): Promise<string> {
+  const root = await mkdtemp(join(tmpdir(), "press-cli-"));
+  roots.push(root);
+  return root;
+}
+
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      if (!address || typeof address === "string") {
+        server.close();
+        reject(new Error("no port"));
+        return;
+      }
+      const { port } = address;
+      server.close(() => resolve(port));
+    });
+  });
+}
+
+test("locks, migrates once, and answers health", { timeout: 20_000 }, async () => {
+  const dataDir = await folder();
+  const port = await freePort();
+  const manager = Bun.spawn([process.execPath, main], {
+    env: { ...process.env, PRESS_DATA_DIR: dataDir, PRESS_PORT: String(port) },
+    stdout: "ignore",
+    stderr: "ignore",
+  });
+  running.push(manager);
+  const deadline = Date.now() + 15_000;
+  let ready = false;
+  while (Date.now() < deadline) {
+    try {
+      if ((await fetch(`http://127.0.0.1:${port}/_press/health`)).status === 200) {
+        ready = true;
+        break;
+      }
+    } catch {
+      // Still starting.
+    }
+    await Bun.sleep(50);
+  }
+  expect(ready).toBe(true);
+  const db = new Sqlite(join(dataDir, "press.db"));
+  const names = db
+    .query<{ name: string }, []>("SELECT name FROM migrations ORDER BY name")
+    .all()
+    .map((row) => row.name);
+  db.close();
+  expect(names).toEqual(["0000_outbox", "0001_jobs-outbox"]);
+  const health = await fetch(`http://127.0.0.1:${port}/_press/health`);
+  expect(health.status).toBe(200);
+  expect(await health.text()).toBe("ready");
+});
+
+test("health is unavailable when the database cannot be read", async () => {
+  const root = await folder();
+  const asFile = join(root, "not-a-folder");
+  await writeFile(asFile, "x");
+  expect(await databaseReady({ PRESS_DATA_DIR: asFile })).toBe(false);
+});
