@@ -70,6 +70,11 @@ test("locks, migrates once, and answers health", { timeout: 40_000 }, async () =
     await Bun.sleep(50);
   }
   expect(ready).toBe(true);
+  const groups = (await Bun.file(join(dataDir, "press.children")).text()).trim().split(/\s+/);
+  expect(groups).toHaveLength(2);
+  const commands = await Promise.all(groups.map((pid) => Bun.file(`/proc/${pid}/cmdline`).text()));
+  expect(commands.some((command) => command.includes("background.ts"))).toBe(true);
+  expect(commands.some((command) => command.includes("web.ts"))).toBe(true);
   const db = new Sqlite(join(dataDir, "press.db"));
   const names = db
     .query<{ name: string }, []>("SELECT name FROM migrations ORDER BY name")
