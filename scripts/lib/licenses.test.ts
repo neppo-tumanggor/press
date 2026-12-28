@@ -18,7 +18,7 @@ test.each([
   "UNLICENSED",
   "SEE LICENSE IN LICENSE.md",
   "mit",
-  "Apache-2.0 WITH LLVM-exception",
+  "GPL-3.0-only WITH LLVM-exception",
   "MIT AND GPL-3.0-only",
   "MIT OR",
   "(MIT",
@@ -33,6 +33,8 @@ test.each([
   ["MIT AND ISC", true],
   ["(GPL-3.0-only OR MIT) AND ISC", true],
   ["MIT AND (GPL-3.0-only OR SSPL-1.0)", false],
+  ["Apache-2.0 WITH LLVM-exception", true],
+  ["(Apache-2.0 WITH LLVM-exception)", true],
 ])("%s is allowed: %s", (license, allowed) => {
   expect(isAllowed("x", license)).toBe(allowed);
 });

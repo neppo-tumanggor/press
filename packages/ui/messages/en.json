@@ -1,0 +1,19 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "language_english": "English",
+  "language_indonesian": "Bahasa Indonesia",
+  "language_chinese": "简体中文",
+  "theme_light": "Light",
+  "theme_dark": "Dark",
+  "theme_system": "System",
+  "dashboard_title": "Dashboard",
+  "skip_to_content": "Skip to content",
+  "open_menu": "Open menu",
+  "close_menu": "Close menu",
+  "panel_error_title": "This panel could not be shown.",
+  "panel_error_body": "The rest of the dashboard still works. You can reload this page.",
+  "empty_title": "Nothing here yet",
+  "empty_body": "When there is something to show, it will appear here.",
+  "loading": "Loading",
+  "field_required": "Fill in this field."
+}

@@ -31,9 +31,15 @@ export function isAllowed(name: string, expression: string): boolean {
       return tokens[at++] === ")" ? inner : undefined;
     }
     if (token === undefined || token === ")" || token === "AND" || token === "OR") return undefined;
-    return (
-      ALLOWED.has(token) || EXCEPTIONS.some((e) => e.license === token && e.packages.test(name))
-    );
+    const allowed =
+      ALLOWED.has(token) || EXCEPTIONS.some((e) => e.license === token && e.packages.test(name));
+    // LLVM-exception only adds permissions on top of an allowed licence.
+    if (tokens[at] === "WITH") {
+      at += 1;
+      const exception = tokens[at++];
+      return allowed && exception === "LLVM-exception";
+    }
+    return allowed;
   };
   const all = (): boolean | undefined => {
     let result = one();
