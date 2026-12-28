@@ -5,6 +5,7 @@ All notable changes to Press are recorded here. The format follows [Keep a Chang
 ## [Unreleased]
 
 ### Added
+- Press can run more than one site process when `PRESS_WEB_PROCESSES` is set. A site or background process that stops is started again. Stopping Press runs shutdown hooks and returns unfinished jobs to the queue.
 - One command starts Press: it locks the data folder, applies migrations, and runs the site and the background worker as separate processes. A health check reports when the site can read the database.
 - Background jobs are stored in the site database with the change that queued them, and are retried when they fail. Outbox events are delivered to a handler and are not delivered again once they succeed.
 - Project rules for people and AI coding tools, with settings for Claude Code, OpenCode, and Codex.

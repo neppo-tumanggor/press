@@ -1,6 +1,7 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { log, migrateSite } from "@press/core";
+import { nextRestartDelay } from "./domain/backoff.ts";
 import { parseServerConfig } from "./domain/config.ts";
 import { lockDataDir } from "./lock.ts";
 import { portFree } from "./port.ts";
@@ -13,6 +14,17 @@ export interface Child {
   pid: number;
   kill(signal?: NodeJS.Signals | number): void;
   exited: Promise<number>;
+}
+
+interface Slot {
+  role: "background" | "web";
+  port?: number;
+  child: Child;
+  startedAt: number;
+  delayMs?: number;
+  exited: boolean;
+  diedAt?: number;
+  restartAt?: number;
 }
 
 /** Starts Press. Returns the exit code. Messages name the problem and never include a password. */
@@ -47,14 +59,18 @@ export async function runManager(
     }
   }
 
-  const children: Child[] = [];
+  const slots: Slot[] = [];
   const groupFile = `${database.dataDir}/press.children`;
   await Bun.write(groupFile, "");
   const watchdog = Bun.spawn(
     [process.execPath, join(here, "watchdog.ts"), String(process.pid), groupFile],
     { detached: true, stdout: "ignore", stderr: "ignore" },
   );
-  const stop = () => halt(children);
+  let stopping = false;
+  const stop = () => {
+    stopping = true;
+    return halt(slots.map((slot) => slot.child));
+  };
   process.on("SIGTERM", () => {
     void stop();
   });
@@ -63,26 +79,102 @@ export async function runManager(
   });
 
   try {
-    children.push(spawnBackground(env));
-    for (let i = 0; i < webProcesses; i++) children.push(spawnWeb(env, port + i));
-    await Bun.write(groupFile, `${children.map((child) => child.pid).join(" ")}\n`);
+    slots.push(watch(slot("background", spawnBackground(env))));
     for (let i = 0; i < webProcesses; i++) {
-      const ready = await waitHealth(port + i);
-      if (!ready) {
-        await halt(children);
+      slots.push(watch(slot("web", spawnWeb(env, port + i), port + i)));
+    }
+    await writeGroups(groupFile, slots);
+    for (const current of slots) {
+      if (current.role !== "web" || current.port === undefined) continue;
+      if (!(await waitHealth(current.port, () => stopping))) {
+        stopping = true;
+        await halt(slots.map((item) => item.child));
         fail("The web process did not become ready");
         return 1;
       }
     }
     log("info", { event: "ready", web: webProcesses, background: 1 });
-    const code = await Promise.race(children.map((child) => child.exited));
-    await halt(children);
-    return code === 0 ? 1 : code;
+    while (!stopping) {
+      const live = slots.filter((current) => !current.exited);
+      const nextRestart = Math.min(
+        ...slots.flatMap((current) => (current.restartAt === undefined ? [] : [current.restartAt])),
+      );
+      const waits: Promise<unknown>[] = live.map((current) => current.child.exited);
+      const untilRestart = Number.isFinite(nextRestart)
+        ? Math.max(0, nextRestart - Date.now())
+        : 50;
+      waits.push(Bun.sleep(Math.min(50, untilRestart)));
+      await Promise.race(waits);
+      await Bun.sleep(0);
+      if (stopping) break;
+      for (const dead of slots.filter(
+        (current) => current.exited && current.restartAt === undefined,
+      )) {
+        dead.diedAt ??= Date.now();
+        killGroup(dead.child.pid, "SIGKILL");
+        if (!(await waitGroups([dead.child], 1_000))) {
+          killGroup(dead.child.pid, "SIGKILL");
+          await waitGroups([dead.child], 1_000);
+        }
+        if (stopping) break;
+        const lived = (dead.diedAt ?? Date.now()) - dead.startedAt;
+        const delay = nextRestartDelay(dead.delayMs, lived);
+        dead.delayMs = delay;
+        dead.restartAt = Date.now() + delay;
+        log("warn", { event: "restart", role: dead.role, delayMs: delay });
+      }
+      for (const due of slots.filter(
+        (current) => current.restartAt !== undefined && current.restartAt <= Date.now(),
+      )) {
+        if (stopping) break;
+        if (groupAlive(due.child.pid)) {
+          killGroup(due.child.pid, "SIGKILL");
+          continue;
+        }
+        due.child =
+          due.role === "background" ? spawnBackground(env) : spawnWeb(env, due.port ?? port);
+        due.startedAt = Date.now();
+        due.restartAt = undefined;
+        due.diedAt = undefined;
+        watch(due);
+        if (due.role === "web" && due.port !== undefined) {
+          const pid = due.child.pid;
+          const readyPort = due.port;
+          void waitHealth(readyPort, () => stopping).then((ready) => {
+            if (!ready && !stopping && due.child.pid === pid) killGroup(pid, "SIGTERM");
+          });
+        }
+      }
+      await writeGroups(groupFile, slots);
+    }
+    await halt(slots.map((item) => item.child));
+    return stopping ? 0 : 1;
   } finally {
     watchdog.kill("SIGKILL");
     await Bun.write(groupFile, "");
     locked.release();
   }
+}
+
+function slot(role: Slot["role"], child: Child, port?: number): Slot {
+  return { role, port, child, startedAt: Date.now(), exited: false };
+}
+
+function watch(current: Slot): Slot {
+  const child = current.child;
+  current.exited = false;
+  current.diedAt = undefined;
+  void child.exited.then(() => {
+    if (current.child === child) {
+      current.exited = true;
+      current.diedAt = Date.now();
+    }
+  });
+  return current;
+}
+
+async function writeGroups(path: string, slots: Slot[]): Promise<void> {
+  await Bun.write(path, `${slots.map((item) => item.child.pid).join(" ")}\n`);
 }
 
 async function halt(children: Child[]): Promise<void> {
@@ -163,11 +255,13 @@ function wrap(proc: ReturnType<typeof Bun.spawn>): Child {
   };
 }
 
-async function waitHealth(port: number): Promise<boolean> {
+async function waitHealth(port: number, stopped: () => boolean = () => false): Promise<boolean> {
   const deadline = Date.now() + 15_000;
-  while (Date.now() < deadline) {
+  while (!stopped() && Date.now() < deadline) {
     try {
-      const response = await fetch(`http://127.0.0.1:${port}/_press/health`);
+      const response = await fetch(`http://127.0.0.1:${port}/_press/health`, {
+        signal: AbortSignal.timeout(500),
+      });
       if (response.status === 200) return true;
     } catch (cause) {
       void cause;

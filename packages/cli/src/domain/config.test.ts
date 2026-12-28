@@ -22,4 +22,10 @@ describe("server settings", () => {
     expect(secret).toEqual({ invalid: ["PRESS_DATABASE_URL"] });
     expect(JSON.stringify(secret)).not.toContain("hunter2");
   });
+
+  test("rejects a web process count that would pass port 65535", () => {
+    expect(parseServerConfig({ PRESS_PORT: "65535", PRESS_WEB_PROCESSES: "2" })).toEqual({
+      invalid: ["PRESS_WEB_PROCESSES"],
+    });
+  });
 });
