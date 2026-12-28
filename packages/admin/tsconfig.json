@@ -1,5 +1,10 @@
 {
   "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["esnext", "dom"],
+    "jsx": "react-jsx",
+    "types": ["bun", "react"]
+  },
   "include": ["**/*"],
   "exclude": ["node_modules", "dist"]
 }

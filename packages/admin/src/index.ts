@@ -1,2 +1,1 @@
-// Dashboard.
-export {};
+export { Dashboard } from "./dashboard.tsx";

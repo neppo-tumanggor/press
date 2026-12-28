@@ -9,6 +9,13 @@ export const close_menu: ((inputs?: Close_MenuInputs, options?: { locale?: "en" 
 /**
 * | output |
 * | --- |
+* | "Create a page" |
+*
+*/
+export const create_page: ((inputs?: Create_PageInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Create_PageInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
 * | "Dashboard" |
 *
 */
@@ -34,6 +41,13 @@ export const empty_title: ((inputs?: Empty_TitleInputs, options?: { locale?: "en
 *
 */
 export const field_required: ((inputs?: Field_RequiredInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Field_RequiredInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Language" |
+*
+*/
+export const language: ((inputs?: LanguageInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<LanguageInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
 /**
 * | output |
 * | --- |
@@ -65,10 +79,24 @@ export const loading: ((inputs?: LoadingInputs, options?: { locale?: "en" | "id"
 /**
 * | output |
 * | --- |
+* | "Dashboard" |
+*
+*/
+export const nav_dashboard: ((inputs?: Nav_DashboardInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Nav_DashboardInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
 * | "Open menu" |
 *
 */
 export const open_menu: ((inputs?: Open_MenuInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Open_MenuInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Activity" |
+*
+*/
+export const panel_activity: ((inputs?: Panel_ActivityInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Panel_ActivityInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
 /**
 * | output |
 * | --- |
@@ -86,10 +114,24 @@ export const panel_error_title: ((inputs?: Panel_Error_TitleInputs, options?: { 
 /**
 * | output |
 * | --- |
+* | "Overview" |
+*
+*/
+export const panel_overview: ((inputs?: Panel_OverviewInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Panel_OverviewInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
 * | "Skip to content" |
 *
 */
 export const skip_to_content: ((inputs?: Skip_To_ContentInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Skip_To_ContentInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Appearance" |
+*
+*/
+export const theme: ((inputs?: ThemeInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<ThemeInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
 /**
 * | output |
 * | --- |
@@ -113,18 +155,24 @@ export const theme_light: ((inputs?: Theme_LightInputs, options?: { locale?: "en
 export const theme_system: ((inputs?: Theme_SystemInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Theme_SystemInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
 export type LocalizedString = import("../runtime.js").LocalizedString;
 export type Close_MenuInputs = {};
+export type Create_PageInputs = {};
 export type Dashboard_TitleInputs = {};
 export type Empty_BodyInputs = {};
 export type Empty_TitleInputs = {};
 export type Field_RequiredInputs = {};
+export type LanguageInputs = {};
 export type Language_ChineseInputs = {};
 export type Language_EnglishInputs = {};
 export type Language_IndonesianInputs = {};
 export type LoadingInputs = {};
+export type Nav_DashboardInputs = {};
 export type Open_MenuInputs = {};
+export type Panel_ActivityInputs = {};
 export type Panel_Error_BodyInputs = {};
 export type Panel_Error_TitleInputs = {};
+export type Panel_OverviewInputs = {};
 export type Skip_To_ContentInputs = {};
+export type ThemeInputs = {};
 export type Theme_DarkInputs = {};
 export type Theme_LightInputs = {};
 export type Theme_SystemInputs = {};

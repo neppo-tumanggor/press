@@ -15,5 +15,11 @@
   "empty_title": "Belum ada apa pun di sini",
   "empty_body": "Jika sudah ada yang dapat ditampilkan, isinya akan muncul di sini.",
   "loading": "Memuat",
-  "field_required": "Isi kolom ini."
+  "field_required": "Isi kolom ini.",
+  "language": "Bahasa",
+  "theme": "Tampilan",
+  "nav_dashboard": "Dasbor",
+  "panel_overview": "Ringkasan",
+  "panel_activity": "Aktivitas",
+  "create_page": "Buat halaman"
 }

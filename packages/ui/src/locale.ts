@@ -33,3 +33,27 @@ export function readCookie(header: string | undefined, name: string): string | u
 export function localeCookie(locale: Locale): string {
   return `${LOCALE_COOKIE}=${locale}; Path=/; Max-Age=31536000; SameSite=Lax`;
 }
+
+/** Writes a `name=value; Path=/; Max-Age=...; SameSite=Lax` cookie in the browser. */
+export function writeBrowserCookie(header: string): void {
+  const [pair] = header.split(";");
+  const separator = pair?.indexOf("=") ?? -1;
+  if (!pair || separator < 1) return;
+  const name = pair.slice(0, separator);
+  const value = pair.slice(separator + 1);
+  const store = globalThis.cookieStore;
+  if (store) {
+    void store.set({
+      name,
+      value,
+      path: "/",
+      expires: Date.now() + 31_536_000_000,
+      sameSite: "lax",
+    });
+    return;
+  }
+  if (typeof document !== "undefined") {
+    // Cookie Store is missing in some browsers; the spec still requires the choice to persist.
+    Reflect.set(document, "cookie", header);
+  }
+}

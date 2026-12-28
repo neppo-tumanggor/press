@@ -15,5 +15,11 @@
   "empty_title": "Nothing here yet",
   "empty_body": "When there is something to show, it will appear here.",
   "loading": "Loading",
-  "field_required": "Fill in this field."
+  "field_required": "Fill in this field.",
+  "language": "Language",
+  "theme": "Appearance",
+  "nav_dashboard": "Dashboard",
+  "panel_overview": "Overview",
+  "panel_activity": "Activity",
+  "create_page": "Create a page"
 }
