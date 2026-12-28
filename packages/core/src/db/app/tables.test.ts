@@ -109,7 +109,16 @@ describe.each(TARGETS)("tables on $name", ({ name, create }) => {
         expect(yield* changes()).toHaveLength(1);
         const [stored, ...others] = yield* events();
         expect(others).toEqual([]);
-        expect(stored).toEqual({ ...event, id, actorId, occurredAt: expect.any(Date) });
+        expect(stored).toEqual({
+          ...event,
+          id,
+          actorId,
+          occurredAt: expect.any(Date),
+          status: "pending",
+          attempts: 0,
+          lockedUntil: null,
+          lastError: null,
+        });
         expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7/);
         expect(stored?.occurredAt.getTime()).toBeGreaterThanOrEqual(before);
         expect(stored?.occurredAt.getTime()).toBeLessThanOrEqual(Date.now());

@@ -8,4 +8,8 @@ export const outbox = sqliteTable("outbox", {
   occurredAt: integer("occurred_at", { mode: "timestamp_ms" }).notNull(),
   actorId: text("actor_id"),
   payload: text("payload", { mode: "json" }).$type<Record<string, unknown>>().notNull(),
+  status: text("status").notNull().default("pending"),
+  attempts: integer("attempts").notNull().default(0),
+  lockedUntil: integer("locked_until", { mode: "timestamp_ms" }),
+  lastError: text("last_error"),
 });

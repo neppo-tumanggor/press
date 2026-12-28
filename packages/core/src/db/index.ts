@@ -4,6 +4,15 @@ export {
   readConfig,
   type Transaction,
 } from "./app/database.ts";
+export {
+  claimOutbox,
+  finishOutbox,
+  listOutbox,
+  nextOutbox,
+  type OutboxItem,
+  recoverOutbox,
+  releaseOutbox,
+} from "./app/outbox.ts";
 export { publish } from "./app/publish.ts";
 export { defineTables, newId } from "./app/tables.ts";
 export type { Dialect, Queries } from "./data/driver.ts";
