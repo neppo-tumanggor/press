@@ -157,6 +157,35 @@ describe.each(TARGETS)("queue on $name", ({ create }) => {
     );
   });
 
+  test("returns one id when two connections enqueue the same key", async () => {
+    await run((db) =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const other = yield* openDatabase(target.config);
+          yield* other.migrate();
+          for (let round = 0; round < 12; round++) {
+            const key = `pair-${round}`;
+            const [left, right] = yield* Effect.all(
+              [
+                db.transaction((tx) =>
+                  enqueue(tx, { type: "send", payload: { round }, dedupeKey: key }),
+                ),
+                other.transaction((tx) =>
+                  enqueue(tx, { type: "send", payload: { round }, dedupeKey: key }),
+                ),
+              ],
+              { concurrency: 2 },
+            );
+            expect(left).toBe(right);
+          }
+          expect(
+            (yield* listJobs(db)).filter((job) => job.dedupeKey?.startsWith("pair-")),
+          ).toHaveLength(12);
+        }),
+      ),
+    );
+  });
+
   test("retries five times, fails a permanent error once, and logs only the id", async () => {
     const lines: string[] = [];
     const write = process.stdout.write;
