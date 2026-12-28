@@ -56,7 +56,7 @@ export function processOnce(
 ): Effect.Effect<boolean, DatabaseError> {
   return Effect.gen(function* () {
     for (let look = 0; look < 5; look++) {
-      const next = yield* pick(db, clock);
+      const next = yield* pickReady(db, clock);
       if (!next) return false;
       const handler = next.kind === "job" ? jobHandler(next.type) : eventHandler(next.type);
       if (!handler) return false;
@@ -80,10 +80,10 @@ export function runWorker(
   clock: Clock = wall,
 ): Effect.Effect<void, DatabaseError> {
   return Effect.gen(function* () {
-    yield* recover(db);
+    yield* recoverWhenReady(db, signal);
     let held: { kind: "job" | "event"; id: string } | undefined;
     while (!signal.aborted) {
-      const next = yield* pick(db, clock);
+      const next = yield* pickReady(db, clock, signal);
       if (!next) {
         yield* Effect.sleep(50);
         continue;
@@ -121,7 +121,7 @@ function pick(db: Database, clock: Clock): Effect.Effect<Candidate | undefined, 
   return Effect.gen(function* () {
     const now = clock.now();
     const job = yield* nextJob(db, jobTypes(), now);
-    const event = yield* nextOutbox(db, eventTypes());
+    const event = yield* nextOutbox(db, eventTypes(), now);
     const candidates: Candidate[] = [];
     if (job) {
       candidates.push({
@@ -146,6 +146,33 @@ function pick(db: Database, clock: Clock): Effect.Effect<Candidate | undefined, 
     candidates.sort((a, b) => a.due - b.due || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     return candidates[0];
   });
+}
+
+/** A busy database fails this look only. The loop tries again. */
+function pickReady(
+  db: Database,
+  clock: Clock,
+  signal?: AbortSignal,
+): Effect.Effect<Candidate | undefined, DatabaseError> {
+  return pick(db, clock).pipe(
+    Effect.catchIf(
+      (error) => error instanceof DatabaseBusy && !signal?.aborted,
+      () => Effect.sleep(20).pipe(Effect.andThen(pickReady(db, clock, signal))),
+    ),
+  );
+}
+
+function recoverWhenReady(db: Database, signal: AbortSignal): Effect.Effect<void, DatabaseError> {
+  return recover(db).pipe(
+    Effect.catchIf(
+      (error) => error instanceof DatabaseBusy && !signal.aborted,
+      () => Effect.sleep(20).pipe(Effect.andThen(recoverWhenReady(db, signal))),
+    ),
+    Effect.catchIf(
+      (error) => error instanceof DatabaseBusy && signal.aborted,
+      () => Effect.void,
+    ),
+  );
 }
 
 function waitForAbort(signal: AbortSignal): Effect.Effect<void> {
@@ -179,7 +206,9 @@ function runClaimed(
           failed:
             error instanceof PermanentJobFailure || error instanceof RetryableJobFailure
               ? error
-              : new RetryableJobFailure({ code: "timeout" }),
+              : new RetryableJobFailure({
+                  code: timedOut(error) ? "timeout" : "handler",
+                }),
         }),
       ),
       Effect.catchDefect(() =>
@@ -210,6 +239,15 @@ function runClaimed(
   });
 }
 
+function timedOut(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "_tag" in error &&
+    (error as { _tag: unknown })._tag === "TimeoutError"
+  );
+}
+
 function finish(
   db: Database,
   item: Candidate,
@@ -222,14 +260,12 @@ function finish(
       ? finishJob(db, item.id, patch, clock.now())
       : finishOutbox(db, item.id, patch, clock.now());
   // Busy means the mark was not stored. The handler already ran, so only the mark is retried.
-  const attempt = (left: number): Effect.Effect<void, DatabaseError> =>
+  const attempt = (): Effect.Effect<void, DatabaseError> =>
     write().pipe(
       Effect.catchIf(
-        (error) => error instanceof DatabaseBusy && (signal ? !signal.aborted : left > 0),
-        () => Effect.sleep(20).pipe(Effect.andThen(attempt(left - 1))),
+        (error) => error instanceof DatabaseBusy && !signal?.aborted,
+        () => Effect.sleep(20).pipe(Effect.andThen(attempt())),
       ),
     );
-  // The worker keeps trying until the mark is stored or it is asked to stop.
-  // A single step, used by tests, gives up after a few tries.
-  return attempt(signal ? 0 : 5);
+  return attempt();
 }

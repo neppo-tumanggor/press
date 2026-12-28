@@ -1,5 +1,5 @@
 // Claiming and finishing outbox rows. The table stays in this module; other modules call these.
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, lte } from "drizzle-orm";
 import { Effect } from "effect";
 import { outbox as inPostgres } from "../data/tables.pg.ts";
 import { outbox as inSqlite } from "../data/tables.sqlite.ts";
@@ -31,10 +31,11 @@ export function recoverOutbox(db: Database): Effect.Effect<void, DatabaseError> 
   );
 }
 
-/** The oldest queued event of a known type. */
+/** The oldest queued event of a known type whose schedule has passed. */
 export function nextOutbox(
   db: Database,
   types: readonly string[],
+  now: Date,
 ): Effect.Effect<OutboxItem | undefined, DatabaseError> {
   if (types.length === 0) return Effect.succeed(undefined);
   return db
@@ -42,7 +43,13 @@ export function nextOutbox(
       q
         .select()
         .from(rows(db))
-        .where(and(eq(rows(db).status, "pending"), inArray(rows(db).type, [...types])))
+        .where(
+          and(
+            eq(rows(db).status, "pending"),
+            lte(rows(db).runAt, now),
+            inArray(rows(db).type, [...types]),
+          ),
+        )
         .orderBy(asc(rows(db).runAt), asc(rows(db).id))
         .limit(1),
     )

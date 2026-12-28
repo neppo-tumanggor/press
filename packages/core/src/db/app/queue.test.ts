@@ -122,6 +122,21 @@ describe.each(TARGETS)("queue on $name", ({ create }) => {
           enqueue(tx, { type: "send", payload: { n: 4 }, dedupeKey: "same" }),
         );
         expect(again).not.toBe(first);
+        while (yield* processOnce(db)) {
+          // Finish the jobs left from the merge checks before the failed-key check.
+        }
+        registerJob("gone", {
+          timeout: Duration.seconds(1),
+          run: () => Effect.fail(new PermanentJobFailure({ code: "gone" })),
+        });
+        const failed = yield* db.transaction((tx) =>
+          enqueue(tx, { type: "gone", payload: 1, dedupeKey: "gone" }),
+        );
+        expect(yield* processOnce(db)).toBe(true);
+        const afterFail = yield* db.transaction((tx) =>
+          enqueue(tx, { type: "gone", payload: 2, dedupeKey: "gone" }),
+        );
+        expect(afterFail).not.toBe(failed);
         const empty = yield* listJobs(db);
         expect(empty.filter((job) => job.dedupeKey === "same")).toHaveLength(2);
       }),
@@ -307,6 +322,7 @@ describe.each(TARGETS)("queue on $name", ({ create }) => {
         const id = yield* db.transaction((tx) =>
           publish(tx, { type: "PagePublished", version: 1, payload: { pageId: "p" } }),
         );
+        expect(yield* processOnce(db, { now: () => new Date(0) })).toBe(false);
         expect(yield* processOnce(db)).toBe(true);
         expect(yield* processOnce(db)).toBe(false);
         expect(seen).toEqual([id]);
@@ -413,32 +429,31 @@ describe.each(TARGETS)("queue on $name", ({ create }) => {
   test("finishes a job after the database was busy", {
     timeout: 15_000,
   }, async () => {
-    if (target.config.url) return;
-    const { Database: Sqlite } = await import("bun:sqlite");
-    const { join } = await import("node:path");
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
           const db = yield* openDatabase({ ...target.config, busyTimeoutMs: 150 });
           yield* db.migrate();
           const started = yield* Latch.make();
-          const lock = new Sqlite(join(target.config.dataDir, "press.db"));
+          const go = yield* Latch.make();
+          const free = yield* Latch.make();
           registerJob("hold-write", {
             timeout: Duration.seconds(2),
-            run: () =>
-              Effect.gen(function* () {
-                lock.run("BEGIN IMMEDIATE");
-                yield* started.open;
-              }),
+            run: () => started.open.pipe(Effect.andThen(go.await)),
           });
           yield* db.transaction((tx) => enqueue(tx, { type: "hold-write", payload: 1 }));
           const stop = new AbortController();
           const fiber = yield* runWorker(db, stop.signal).pipe(Effect.forkChild);
           yield* started.await;
+          const writers = db.dialect === "sqlite" ? 1 : 4;
+          const holders = yield* Effect.forEach(Array.from({ length: writers }), () =>
+            db.transaction(() => free.await).pipe(Effect.forkChild),
+          );
+          yield* go.open;
           // Longer than busyTimeoutMs, so the finish write returns DatabaseBusy and is retried.
           yield* Effect.sleep(400);
-          lock.run("ROLLBACK");
-          lock.close();
+          yield* free.open;
+          yield* Effect.forEach(holders, Fiber.join);
           yield* Effect.sleep(300);
           stop.abort();
           yield* Fiber.join(fiber);
@@ -446,6 +461,100 @@ describe.each(TARGETS)("queue on $name", ({ create }) => {
           expect(job).toMatchObject({ status: "done", attempts: 0 });
         }),
       ),
+    );
+  });
+
+  test("keeps working when the database is busy at start", {
+    timeout: 15_000,
+  }, async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const db = yield* openDatabase({ ...target.config, busyTimeoutMs: 150 });
+          yield* db.migrate();
+          const free = yield* Latch.make();
+          const writers = db.dialect === "sqlite" ? 1 : 4;
+          const holders = yield* Effect.forEach(Array.from({ length: writers }), () =>
+            db.transaction(() => free.await).pipe(Effect.forkChild),
+          );
+          registerJob("ok", {
+            timeout: Duration.seconds(1),
+            run: () => Effect.void,
+          });
+          const id = yield* db
+            .transaction((tx) => enqueue(tx, { type: "ok", payload: 1 }))
+            .pipe(Effect.catch(() => Effect.succeed("")));
+          const stop = new AbortController();
+          const fiber = yield* runWorker(db, stop.signal).pipe(Effect.forkChild);
+          yield* Effect.sleep(400);
+          yield* free.open;
+          yield* Effect.forEach(holders, Fiber.join);
+          const stored =
+            id || (yield* db.transaction((tx) => enqueue(tx, { type: "ok", payload: 1 })));
+          yield* Effect.sleep(400);
+          stop.abort();
+          yield* Fiber.join(fiber);
+          const [job] = yield* listJobs(db);
+          expect(job).toMatchObject({ id: stored, status: "done", attempts: 0 });
+        }),
+      ),
+    );
+  });
+
+  test("records an unexpected handler failure as handler, not timeout", async () => {
+    await run((db) =>
+      Effect.gen(function* () {
+        registerJob("boom", {
+          timeout: Duration.seconds(1),
+          run: () => Effect.fail(new Error("nope") as never),
+        });
+        const id = yield* db.transaction((tx) => enqueue(tx, { type: "boom", payload: 1 }));
+        expect(yield* processOnce(db)).toBe(true);
+        const [job] = yield* listJobs(db);
+        expect(job).toMatchObject({ id, status: "pending", attempts: 1, lastError: "handler" });
+      }),
+    );
+  });
+
+  test("mixed jobs end done or failed, and unknown types stay queued", async () => {
+    await run((db) =>
+      Effect.gen(function* () {
+        const kinds = ["ok", "retry", "bad", "missing"] as const;
+        for (let seed = 1; seed <= 12; seed++) {
+          resetHandlers();
+          registerJob("ok", { timeout: Duration.seconds(1), run: () => Effect.void });
+          registerJob("retry", {
+            timeout: Duration.seconds(1),
+            run: () => Effect.fail(new RetryableJobFailure({ code: "later" })),
+          });
+          registerJob("bad", {
+            timeout: Duration.seconds(1),
+            run: () => Effect.fail(new PermanentJobFailure({ code: "bad" })),
+          });
+          const ids: { id: string; kind: (typeof kinds)[number] }[] = [];
+          for (let index = 0; index < 6; index++) {
+            const kind = kinds[(seed + index) % kinds.length] ?? "ok";
+            const id = yield* db.transaction((tx) =>
+              enqueue(tx, { type: kind, payload: { seed, index } }),
+            );
+            ids.push({ id, kind });
+          }
+          for (let step = 0; step < 40; step++) yield* processOnce(db);
+          const jobs = yield* listJobs(db);
+          for (const item of ids) {
+            const job = jobs.find((row) => row.id === item.id);
+            expect(job?.attempts ?? 0).toBeLessThanOrEqual(MAX_ATTEMPTS);
+            if (item.kind === "ok") expect(job).toMatchObject({ status: "done" });
+            if (item.kind === "retry") {
+              expect(job).toMatchObject({ status: "failed", attempts: MAX_ATTEMPTS });
+            }
+            if (item.kind === "bad") expect(job).toMatchObject({ status: "failed", attempts: 1 });
+            if (item.kind === "missing") {
+              expect(job).toMatchObject({ status: "pending", attempts: 0 });
+            }
+          }
+        }
+      }),
     );
   });
 });
