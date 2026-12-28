@@ -48,17 +48,7 @@ export function enqueue(
     const dedupeKey = parsed.data.dedupeKey === "" ? undefined : parsed.data.dedupeKey;
     const jobs = tables(tx.dialect).jobs;
     const now = new Date();
-    if (dedupeKey) {
-      const active = yield* tx.query((q) =>
-        q
-          .select({ id: jobs.id })
-          .from(jobs)
-          .where(and(eq(jobs.dedupeKey, dedupeKey), inArray(jobs.status, ["pending", "running"])))
-          .limit(1),
-      );
-      const existing = active[0];
-      if (existing) return existing.id;
-    }
+    // Insert first. A snapshot read can still show a job that another connection has finished.
     const id = newId();
     const inserted = yield* tx.query((q) =>
       q

@@ -15,10 +15,18 @@ import {
   resetHandlers,
   runWorker,
 } from "../../operations/index.ts";
+import { outbox as pgOutbox } from "../data/tables.pg.ts";
+import { outbox as sqliteOutbox } from "../data/tables.sqlite.ts";
 import { TARGETS, type Target, withDatabase } from "../testing/targets.ts";
 import { type Database, openDatabase } from "./database.ts";
 import { listOutbox } from "./outbox.ts";
 import { publish } from "./publish.ts";
+import { defineTables } from "./tables.ts";
+
+const outboxTables = defineTables({
+  sqlite: { outbox: sqliteOutbox },
+  pg: { outbox: pgOutbox },
+});
 
 const JOB_COLUMNS = [
   "attempts true",
@@ -154,6 +162,39 @@ describe.each(TARGETS)("queue on $name", ({ create }) => {
         expect(left).toBe(right);
         expect((yield* listJobs(db)).filter((job) => job.dedupeKey === "pair")).toHaveLength(1);
       }),
+    );
+  });
+
+  test("stores a new job when the same key finished during the command", async () => {
+    if (!target.config.url) return;
+    await run((db) =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const other = yield* openDatabase(target.config);
+          yield* other.migrate();
+          registerJob("send", { timeout: Duration.seconds(1), run: () => Effect.void });
+          const first = yield* db.transaction((tx) =>
+            enqueue(tx, { type: "send", payload: { n: 1 }, dedupeKey: "K" }),
+          );
+          const second = yield* db.transaction((tx) =>
+            Effect.gen(function* () {
+              const events = outboxTables(tx.dialect).outbox;
+              yield* tx.query((q) => q.select({ id: events.id }).from(events).limit(1));
+              // A new run, so the worker is not treated as nested in this command.
+              // A serialization retry can find the job already finished.
+              yield* Effect.promise(() => Effect.runPromise(processOnce(other)));
+              return yield* enqueue(tx, { type: "send", payload: { n: 2 }, dedupeKey: "K" });
+            }),
+          );
+          expect(second).not.toBe(first);
+          const stored = yield* listJobs(db);
+          expect(stored.find((job) => job.id === first)).toMatchObject({ status: "done" });
+          expect(stored.find((job) => job.id === second)).toMatchObject({
+            status: "pending",
+            payload: { n: 2 },
+          });
+        }),
+      ),
     );
   });
 
