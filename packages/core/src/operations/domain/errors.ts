@@ -51,3 +51,10 @@ export class SecretUnavailable extends Data.TaggedError("SecretUnavailable")<{
     return `The secret key is not available (${this.reason})`;
   }
 }
+
+/** A mail message or address failed validation. */
+export class InvalidMail extends Data.TaggedError("InvalidMail")<{ fields: string[] }> {
+  override get message(): string {
+    return "The mail message is not valid";
+  }
+}

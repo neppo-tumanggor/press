@@ -1,6 +1,8 @@
 import { Duration, Effect } from "effect";
 import { openDatabase, readConfig } from "../../db/index.ts";
+import { registerMailHandler } from "./mail-send.ts";
 import { registerJob } from "./registry.ts";
+import { loadSecret } from "./secret.ts";
 import { recover, runWorker } from "./worker.ts";
 
 /** Opens the database and runs the job loop until the signal is aborted. */
@@ -28,6 +30,8 @@ export async function startWorker(
   const program = Effect.gen(function* () {
     const config = yield* readConfig(env);
     const db = yield* openDatabase(config);
+    const key = yield* loadSecret(config.dataDir, env);
+    registerMailHandler(db, key);
     yield* recover(db);
     yield* runWorker(db, signal);
   }).pipe(Effect.scoped);

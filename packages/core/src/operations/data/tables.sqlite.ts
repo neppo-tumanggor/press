@@ -29,3 +29,8 @@ export const settings = sqliteTable("settings", {
   value: text("value").notNull(),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
 });
+
+export const emailSends = sqliteTable("email_sends", {
+  jobId: text("job_id").primaryKey(),
+  sentAt: integer("sent_at", { mode: "timestamp_ms" }).notNull(),
+});
