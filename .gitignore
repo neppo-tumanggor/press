@@ -20,5 +20,6 @@ coverage/
 playwright-report/
 test-results/
 storybook-static/
+packages/ui/project.inlang/cache/
 /data/
 *.log

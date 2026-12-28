@@ -14,6 +14,27 @@ const projects = [".", ...new Bun.Glob("packages/*/tsconfig.json").scanSync(".")
   .sort();
 
 const steps: Step[] = [
+  {
+    name: "compile translations",
+    command: [
+      "bunx",
+      "--bun",
+      "paraglide-js",
+      "compile",
+      "--project",
+      "./project.inlang",
+      "--outdir",
+      "./src/paraglide",
+      "--emit-ts-declarations",
+      "--no-emit-git-ignore",
+      "--no-emit-prettier-ignore",
+      "--no-emit-readme",
+      "--strategy",
+      "cookie",
+      "baseLocale",
+    ],
+    cwd: "packages/ui",
+  },
   { name: "format and lint", command: ["bunx", "biome", "check", "--error-on-warnings", "."] },
   ...projects.map((project) => ({
     name: `types: ${project}`,
@@ -26,6 +47,7 @@ const steps: Step[] = [
   },
   { name: "import boundaries", command: ["bun", "scripts/boundaries.ts"] },
   { name: "migrations", command: ["bun", "packages/core/scripts/db-generate.ts", "--check"] },
+  { name: "translations", command: ["bun", "scripts/translations.ts"] },
 ];
 
 const failed: string[] = [];
@@ -34,7 +56,7 @@ const failed: string[] = [];
 const NO_CHECK = /^\s*(\/\/|\/\*+|\*)\s*@ts-nocheck/m;
 const sources = new Bun.Glob("{packages,scripts,tests}/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs,astro}");
 for (const file of sources.scanSync({ cwd: ".", dot: true })) {
-  if (/(^|\/)(node_modules|dist|\.astro)\//.test(file)) continue;
+  if (/(^|\/)(node_modules|dist|\.astro|paraglide|project\.inlang)\//.test(file)) continue;
   const unchecked = file.endsWith(".astro") && !file.startsWith("packages/web/");
   if (unchecked)
     console.error(`${file}: .astro files are only type checked in packages/web so far`);

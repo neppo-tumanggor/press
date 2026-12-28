@@ -11,6 +11,8 @@
       "!**/dist",
       "!**/.astro",
       "!**/migrations",
+      "!**/paraglide",
+      "!**/project.inlang/plugins",
       "!opencode.json",
       "!!**/prototype"
     ]

@@ -296,7 +296,7 @@ export async function checkRepository(
   const problems: string[] = [];
   for await (const found of glob.scan({ cwd: root, dot: true })) {
     const file = found.split(sep).join("/");
-    if (/(^|\/)(node_modules|dist|\.astro)\//.test(file)) continue;
+    if (/(^|\/)(node_modules|dist|\.astro|paraglide|project\.inlang)\//.test(file)) continue;
     files += 1;
     problems.push(...checkFile(file, await Bun.file(join(root, file)).text()));
   }

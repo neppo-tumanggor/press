@@ -1,0 +1,19 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "language_english": "English",
+  "language_indonesian": "Bahasa Indonesia",
+  "language_chinese": "简体中文",
+  "theme_light": "Terang",
+  "theme_dark": "Gelap",
+  "theme_system": "Sistem",
+  "dashboard_title": "Dasbor",
+  "skip_to_content": "Lewati ke isi",
+  "open_menu": "Buka menu",
+  "close_menu": "Tutup menu",
+  "panel_error_title": "Panel ini belum dapat ditampilkan.",
+  "panel_error_body": "Bagian lain dasbor tetap dapat dipakai. Anda dapat memuat ulang halaman ini.",
+  "empty_title": "Belum ada apa pun di sini",
+  "empty_body": "Jika sudah ada yang dapat ditampilkan, isinya akan muncul di sini.",
+  "loading": "Memuat",
+  "field_required": "Isi kolom ini."
+}
