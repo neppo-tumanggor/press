@@ -3,7 +3,7 @@
   "compilerOptions": {
     "lib": ["esnext", "dom"],
     "jsx": "react-jsx",
-    "types": ["bun"]
+    "types": ["bun", "react"]
   },
   "include": ["**/*"],
   "exclude": ["node_modules", "dist", "project.inlang"]

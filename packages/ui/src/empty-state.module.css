@@ -1,0 +1,14 @@
+.empty {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-panel);
+  color: var(--color-text);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--font-size-lg);
+}
