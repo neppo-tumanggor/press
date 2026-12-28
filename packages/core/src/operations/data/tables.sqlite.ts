@@ -23,3 +23,9 @@ export const jobs = sqliteTable(
       .where(sql`${table.dedupeKey} is not null and ${table.status} in ('pending', 'running')`),
   ],
 );
+
+export const settings = sqliteTable("settings", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});

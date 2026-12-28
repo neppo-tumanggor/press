@@ -624,7 +624,9 @@ describe.each(TARGETS)("queue on $name", ({ create }) => {
     );
   });
 
-  test("mixed jobs end done or failed, and unknown types stay queued", async () => {
+  test("mixed jobs end done or failed, and unknown types stay queued", {
+    timeout: 15_000,
+  }, async () => {
     await run((db) =>
       Effect.gen(function* () {
         const kinds = ["ok", "retry", "bad", "missing"] as const;

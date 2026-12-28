@@ -21,6 +21,8 @@ export interface Target {
   sql(statement: string): Promise<void>;
   /** Each column of a table as "name true", where true means that it must have a value. */
   columns(table: string): Promise<string[]>;
+  /** Reads rows with a constant statement. Tests use this to inspect stored values. */
+  rows(statement: string): Promise<Record<string, unknown>[]>;
   remove(): Promise<void>;
 }
 
@@ -42,6 +44,12 @@ async function sqliteTarget(): Promise<Target> {
       const columns = rows.all().map((row) => `${row.name} ${row.notnull === 1}`);
       connection.close();
       return columns;
+    },
+    async rows(statement) {
+      const connection = new Sqlite(join(dataDir, "press.db"));
+      const found = connection.query(statement).all() as Record<string, unknown>[];
+      connection.close();
+      return found;
     },
     remove: () => rm(dataDir, { recursive: true, force: true }),
   };
@@ -77,6 +85,7 @@ async function postgresTarget(admin: string): Promise<Target> {
       await run(url.href, statement);
     },
     columns: (table) => columns(url.href, table),
+    rows: async (statement) => (await run(url.href, statement)) as Record<string, unknown>[],
     async remove() {
       await run(admin, `DROP DATABASE ${name} WITH (FORCE)`);
     },

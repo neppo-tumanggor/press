@@ -24,6 +24,13 @@ export const MIGRATIONS: Record<"sqlite" | "postgres", Migration[]> = {
         "\nALTER TABLE `outbox` ADD `run_at` integer DEFAULT 0 NOT NULL;",
         "\nUPDATE `outbox` SET `run_at` = `occurred_at`;"
       ]
+    },
+    {
+      "name": "0002_mail-settings",
+      "hash": "cac7212092769a9a6a8cc13d4e51757b0ba2ea59ca3eb6d52a6ef389a58e396a",
+      "statements": [
+        "CREATE TABLE `settings` (\n\t`key` text PRIMARY KEY NOT NULL,\n\t`value` text NOT NULL,\n\t`updated_at` integer NOT NULL\n);\n"
+      ]
     }
   ],
   "postgres": [
@@ -47,6 +54,13 @@ export const MIGRATIONS: Record<"sqlite" | "postgres", Migration[]> = {
         "\nUPDATE \"outbox\" SET \"run_at\" = \"occurred_at\";",
         "\nCREATE INDEX \"jobs_status_run_at\" ON \"jobs\" USING btree (\"status\",\"run_at\");",
         "\nCREATE UNIQUE INDEX \"jobs_dedupe_active\" ON \"jobs\" USING btree (\"dedupe_key\") WHERE \"jobs\".\"dedupe_key\" is not null and \"jobs\".\"status\" in ('pending', 'running');"
+      ]
+    },
+    {
+      "name": "0002_mail-settings",
+      "hash": "100339c3ee200f965fc396a47b1929daac477b90d67899ac9f25dcdce12cd20e",
+      "statements": [
+        "CREATE TABLE \"settings\" (\n\t\"key\" text PRIMARY KEY NOT NULL,\n\t\"value\" text NOT NULL,\n\t\"updated_at\" timestamp (3) with time zone NOT NULL\n);\n"
       ]
     }
   ]

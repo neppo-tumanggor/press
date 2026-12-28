@@ -32,3 +32,9 @@ export const jobs = pgTable(
       .where(sql`${table.dedupeKey} is not null and ${table.status} in ('pending', 'running')`),
   ],
 );
+
+export const settings = pgTable("settings", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true, precision: 3 }).notNull(),
+});

@@ -323,8 +323,10 @@ describe.each(TARGETS)("transactions on $name", ({ create }) => {
           );
         yield* Effect.all([leave("first"), leave("second")], { concurrency: "unbounded" });
         expect((yield* all(db)).filter((row) => row.count === 1)).toHaveLength(1);
-        // PostgreSQL lets both run and then asks one to run again.
-        expect(runs).toBe(db.dialect === "postgres" ? 3 : 2);
+        // PostgreSQL lets both run and then asks at least one to run again.
+        // A command may retry more than once, so the count is a lower bound.
+        if (db.dialect === "postgres") expect(runs).toBeGreaterThanOrEqual(3);
+        else expect(runs).toBe(2);
       }),
     );
   });
