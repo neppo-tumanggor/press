@@ -99,6 +99,7 @@ async function locksMigratesAndAnswers(url?: string): Promise<void> {
     "0001_jobs-outbox",
     "0002_mail-settings",
     "0003_mail-send",
+    "0004_mail-status",
   ]);
   const health = await fetch(`http://127.0.0.1:${port}/_press/health`);
   expect(health.status).toBe(200);

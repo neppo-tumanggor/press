@@ -11,8 +11,10 @@ import {
 } from "../../db/index.ts";
 import { PermanentJobFailure, RetryableJobFailure } from "../domain/errors.ts";
 import { afterFailure } from "../domain/job.ts";
+import { MAIL_JOB } from "../domain/mail.ts";
 import { claimJob, finishJob, nextJob, recoverJobs, releaseJob } from "./jobs.ts";
 import { log } from "./log.ts";
+import { recordMailFailure } from "./mail-send.ts";
 import { eventHandler, eventTypes, type JobHandler, jobHandler, jobTypes } from "./registry.ts";
 
 export interface Clock {
@@ -246,6 +248,9 @@ function runClaimed(
       return;
     }
     const next = afterFailure(item.attempts, outcome.failed instanceof PermanentJobFailure);
+    if (item.kind === "job" && item.type === MAIL_JOB && next.status === "failed") {
+      yield* recordMailFailure(db, item.id, outcome.failed.code);
+    }
     yield* finish(
       db,
       item,

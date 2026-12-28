@@ -38,6 +38,13 @@ export const MIGRATIONS: Record<"sqlite" | "postgres", Migration[]> = {
       "statements": [
         "CREATE TABLE `email_sends` (\n\t`job_id` text PRIMARY KEY NOT NULL,\n\t`sent_at` integer NOT NULL\n);\n"
       ]
+    },
+    {
+      "name": "0004_mail-status",
+      "hash": "42f5fb1a1e9bf6d1a4308047d32cc898a1a6ffb12cbb2c3a19c4800f6996c8f8",
+      "statements": [
+        "CREATE TABLE `mail_status` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`outcome` text NOT NULL,\n\t`error_code` text,\n\t`updated_at` integer NOT NULL\n);\n"
+      ]
     }
   ],
   "postgres": [
@@ -75,6 +82,13 @@ export const MIGRATIONS: Record<"sqlite" | "postgres", Migration[]> = {
       "hash": "1dc098dab43f0933dbb10226146f3de3013ea0086094f598bee6429ac689a9e3",
       "statements": [
         "CREATE TABLE \"email_sends\" (\n\t\"job_id\" uuid PRIMARY KEY NOT NULL,\n\t\"sent_at\" timestamp (3) with time zone NOT NULL\n);\n"
+      ]
+    },
+    {
+      "name": "0004_mail-status",
+      "hash": "b70867869f4ee29c05fb3f5babf7e4adbc1331b1aff0378df35441165ad919a3",
+      "statements": [
+        "CREATE TABLE \"mail_status\" (\n\t\"id\" text PRIMARY KEY NOT NULL,\n\t\"outcome\" text NOT NULL,\n\t\"error_code\" text,\n\t\"updated_at\" timestamp (3) with time zone NOT NULL\n);\n"
       ]
     }
   ]

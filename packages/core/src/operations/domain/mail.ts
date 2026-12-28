@@ -46,6 +46,14 @@ export type MailMessage = z.infer<typeof mailMessageInput>;
 
 export const MAIL_JOB = "email.send";
 export const MAIL_TIMEOUT_MS = 30_000;
+export const TEST_SUBJECT = "Press test email";
+export const TEST_BODY = "This is a test email from Press. If you received it, mail settings work.";
+
+export interface MailStatus {
+  outcome: "sent" | "failed";
+  errorCode: string | null;
+  updatedAt: Date;
+}
 
 export const MAIL_KEYS = {
   host: "mail.host",
