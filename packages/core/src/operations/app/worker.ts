@@ -2,6 +2,7 @@ import { Duration, Effect } from "effect";
 import {
   claimOutbox,
   type Database,
+  DatabaseBusy,
   type DatabaseError,
   finishOutbox,
   nextOutbox,
@@ -101,8 +102,13 @@ export function runWorker(
       held = { kind: next.kind, id: next.id };
       // raceFirst, so a failed finish ends the worker instead of waiting for abort.
       const stopped = yield* Effect.raceFirst(
-        runClaimed(db, next, handler, clock).pipe(Effect.as(false)),
+        runClaimed(db, next, handler, clock, signal).pipe(Effect.as(false)),
         waitForAbort(signal).pipe(Effect.as(true)),
+      ).pipe(
+        Effect.catchIf(
+          (error) => error instanceof DatabaseBusy && signal.aborted,
+          () => Effect.succeed(true),
+        ),
       );
       if (stopped) break;
       held = undefined;
@@ -159,10 +165,11 @@ function runClaimed(
   item: Candidate,
   handler: JobHandler,
   clock: Clock,
+  signal?: AbortSignal,
 ): Effect.Effect<void, DatabaseError> {
   return Effect.gen(function* () {
-    const signal = AbortSignal.timeout(Duration.toMillis(handler.timeout));
-    const outcome = yield* handler.run({ id: item.id, payload: item.payload }, signal).pipe(
+    const timeout = AbortSignal.timeout(Duration.toMillis(handler.timeout));
+    const outcome = yield* handler.run({ id: item.id, payload: item.payload }, timeout).pipe(
       Effect.timeout(handler.timeout),
       Effect.map(() => ({
         failed: undefined as PermanentJobFailure | RetryableJobFailure | undefined,
@@ -180,7 +187,13 @@ function runClaimed(
       ),
     );
     if (!outcome.failed) {
-      yield* finish(db, item, { status: "done", attempts: item.attempts, lastError: null }, clock);
+      yield* finish(
+        db,
+        item,
+        { status: "done", attempts: item.attempts, lastError: null },
+        clock,
+        signal,
+      );
       return;
     }
     const next = afterFailure(item.attempts, outcome.failed instanceof PermanentJobFailure);
@@ -189,6 +202,7 @@ function runClaimed(
       item,
       { status: next.status, attempts: next.attempts, lastError: outcome.failed.code },
       clock,
+      signal,
     );
     if (next.status === "failed") {
       log("error", { jobId: item.id, type: item.type, attempts: next.attempts });
@@ -201,8 +215,21 @@ function finish(
   item: Candidate,
   patch: { status: "pending" | "done" | "failed"; attempts: number; lastError: string | null },
   clock: Clock,
+  signal?: AbortSignal,
 ): Effect.Effect<void, DatabaseError> {
-  return item.kind === "job"
-    ? finishJob(db, item.id, patch, clock.now())
-    : finishOutbox(db, item.id, patch, clock.now());
+  const write = () =>
+    item.kind === "job"
+      ? finishJob(db, item.id, patch, clock.now())
+      : finishOutbox(db, item.id, patch, clock.now());
+  // Busy means the mark was not stored. The handler already ran, so only the mark is retried.
+  const attempt = (left: number): Effect.Effect<void, DatabaseError> =>
+    write().pipe(
+      Effect.catchIf(
+        (error) => error instanceof DatabaseBusy && (signal ? !signal.aborted : left > 0),
+        () => Effect.sleep(20).pipe(Effect.andThen(attempt(left - 1))),
+      ),
+    );
+  // The worker keeps trying until the mark is stored or it is asked to stop.
+  // A single step, used by tests, gives up after a few tries.
+  return attempt(signal ? 0 : 5);
 }

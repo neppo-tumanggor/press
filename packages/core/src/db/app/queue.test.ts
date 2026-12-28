@@ -16,7 +16,7 @@ import {
   runWorker,
 } from "../../operations/index.ts";
 import { TARGETS, type Target, withDatabase } from "../testing/targets.ts";
-import type { Database } from "./database.ts";
+import { type Database, openDatabase } from "./database.ts";
 import { listOutbox } from "./outbox.ts";
 import { publish } from "./publish.ts";
 
@@ -410,36 +410,42 @@ describe.each(TARGETS)("queue on $name", ({ create }) => {
     );
   });
 
-  test("stops the worker when the finished job cannot be written", {
+  test("finishes a job after the database was busy", {
     timeout: 15_000,
   }, async () => {
     if (target.config.url) return;
     const { Database: Sqlite } = await import("bun:sqlite");
     const { join } = await import("node:path");
-    await run((db) =>
-      Effect.gen(function* () {
-        const started = yield* Latch.make();
-        const lock = new Sqlite(join(target.config.dataDir, "press.db"));
-        registerJob("hold-write", {
-          timeout: Duration.seconds(2),
-          run: () =>
-            Effect.gen(function* () {
-              lock.run("BEGIN IMMEDIATE");
-              yield* started.open;
-            }),
-        });
-        yield* db.transaction((tx) => enqueue(tx, { type: "hold-write", payload: 1 }));
-        const stop = new AbortController();
-        const fiber = yield* runWorker(db, stop.signal).pipe(Effect.forkChild);
-        yield* started.await;
-        const error = yield* Fiber.join(fiber).pipe(Effect.timeout(10_000), Effect.flip);
-        lock.run("ROLLBACK");
-        lock.close();
-        stop.abort();
-        expect(error).toMatchObject({ _tag: "DatabaseBusy" });
-        const [job] = yield* listJobs(db);
-        expect(job).toMatchObject({ status: "running", attempts: 0 });
-      }),
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const db = yield* openDatabase({ ...target.config, busyTimeoutMs: 150 });
+          yield* db.migrate();
+          const started = yield* Latch.make();
+          const lock = new Sqlite(join(target.config.dataDir, "press.db"));
+          registerJob("hold-write", {
+            timeout: Duration.seconds(2),
+            run: () =>
+              Effect.gen(function* () {
+                lock.run("BEGIN IMMEDIATE");
+                yield* started.open;
+              }),
+          });
+          yield* db.transaction((tx) => enqueue(tx, { type: "hold-write", payload: 1 }));
+          const stop = new AbortController();
+          const fiber = yield* runWorker(db, stop.signal).pipe(Effect.forkChild);
+          yield* started.await;
+          // Longer than busyTimeoutMs, so the finish write returns DatabaseBusy and is retried.
+          yield* Effect.sleep(400);
+          lock.run("ROLLBACK");
+          lock.close();
+          yield* Effect.sleep(300);
+          stop.abort();
+          yield* Fiber.join(fiber);
+          const [job] = yield* listJobs(db);
+          expect(job).toMatchObject({ status: "done", attempts: 0 });
+        }),
+      ),
     );
   });
 });
