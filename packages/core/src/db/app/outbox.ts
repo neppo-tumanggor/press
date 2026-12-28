@@ -43,7 +43,7 @@ export function nextOutbox(
         .select()
         .from(rows(db))
         .where(and(eq(rows(db).status, "pending"), inArray(rows(db).type, [...types])))
-        .orderBy(asc(rows(db).occurredAt), asc(rows(db).id))
+        .orderBy(asc(rows(db).runAt), asc(rows(db).id))
         .limit(1),
     )
     .pipe(
@@ -55,7 +55,7 @@ export function nextOutbox(
               type: row.type,
               payload: row.payload,
               attempts: row.attempts,
-              due: row.occurredAt,
+              due: row.runAt,
             }
           : undefined;
       }),
@@ -75,12 +75,18 @@ export function finishOutbox(
   db: Database,
   id: string,
   patch: { status: "pending" | "done" | "failed"; attempts: number; lastError: string | null },
+  now: Date,
 ): Effect.Effect<void, DatabaseError> {
   return db.transaction((tx) =>
     tx.query((q) =>
       q
         .update(rows(db))
-        .set({ ...patch, lockedUntil: null })
+        .set({
+          ...patch,
+          lockedUntil: null,
+          // A retry is due now, so work that has waited longer stays ahead of it.
+          ...(patch.status === "pending" ? { runAt: now } : {}),
+        })
         .where(and(eq(rows(db).id, id), eq(rows(db).status, "running"))),
     ),
   );

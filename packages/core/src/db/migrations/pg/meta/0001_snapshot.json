@@ -1,5 +1,5 @@
 {
-  "id": "87322540-e2d9-4261-bae2-0c63668a1654",
+  "id": "762e6ec3-6e3e-48e1-a79c-84190a698ecc",
   "prevId": "7d803be9-d064-4627-af09-1d03696e8cd7",
   "version": "7",
   "dialect": "postgresql",
@@ -69,6 +69,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "run_at": {
+          "name": "run_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'1970-01-01 00:00:00+00'"
         }
       },
       "indexes": {},

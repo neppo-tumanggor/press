@@ -22,34 +22,41 @@ const appliedSqlite = sqliteTable("applied", { id: text("id").primaryKey() });
 const appliedPostgres = pgTable("applied", { id: pgText("id").primaryKey() });
 const appliedFor = (dialect: Dialect): typeof appliedSqlite =>
   dialect === "sqlite" ? appliedSqlite : (appliedPostgres as unknown as typeof appliedSqlite);
+const callsSqlite = sqliteTable("calls", { id: text("id").notNull() });
+const callsPostgres = pgTable("calls", { id: pgText("id").notNull() });
+const callsFor = (dialect: Dialect): typeof callsSqlite =>
+  dialect === "sqlite" ? callsSqlite : (callsPostgres as unknown as typeof callsSqlite);
 
 const config = JSON.parse(process.argv[2] ?? "") as DatabaseConfig;
 const mode = process.argv[3] ?? "";
 const CREATE_APPLIED = "CREATE TABLE IF NOT EXISTS applied (id text PRIMARY KEY)";
+const CREATE_CALLS = "CREATE TABLE IF NOT EXISTS calls (id text NOT NULL)";
 
 async function ensureApplied(target: DatabaseConfig): Promise<void> {
   if (!target.url) {
     const db = new Sqlite(join(target.dataDir, "press.db"), { create: true });
     db.run(CREATE_APPLIED);
+    db.run(CREATE_CALLS);
     db.close();
     return;
   }
   const client = new pg.Client({ connectionString: target.url });
   await client.connect();
   await client.query(CREATE_APPLIED);
+  await client.query(CREATE_CALLS);
   await client.end();
 }
 
-async function appliedCount(target: DatabaseConfig): Promise<number> {
+async function count(target: DatabaseConfig, table: "applied" | "calls"): Promise<number> {
   if (!target.url) {
     const db = new Sqlite(join(target.dataDir, "press.db"));
-    const row = db.query("SELECT count(*) AS n FROM applied").get() as { n: number };
+    const row = db.query(`SELECT count(*) AS n FROM ${table}`).get() as { n: number };
     db.close();
     return Number(row.n);
   }
   const client = new pg.Client({ connectionString: target.url });
   await client.connect();
-  const result = await client.query("SELECT count(*)::int AS n FROM applied");
+  const result = await client.query(`SELECT count(*)::int AS n FROM ${table}`);
   await client.end();
   return Number(result.rows[0]?.n ?? 0);
 }
@@ -62,15 +69,20 @@ await Effect.runPromise(
       const db = yield* openDatabase(config);
       yield* db.migrate();
       const note = (id: string) =>
-        db
-          .transaction((tx) => tx.query((q) => q.insert(appliedFor(db.dialect)).values({ id })))
-          .pipe(
-            Effect.catchIf(
-              (error) => error instanceof ConstraintViolation,
-              () => Effect.void,
-            ),
-            Effect.mapError(() => new RetryableJobFailure({ code: "apply" })),
+        Effect.gen(function* () {
+          // A call is recorded even when the effect itself was already applied.
+          yield* db.transaction((tx) =>
+            tx.query((q) => q.insert(callsFor(db.dialect)).values({ id })),
           );
+          yield* db
+            .transaction((tx) => tx.query((q) => q.insert(appliedFor(db.dialect)).values({ id })))
+            .pipe(
+              Effect.catchIf(
+                (error) => error instanceof ConstraintViolation,
+                () => Effect.void,
+              ),
+            );
+        }).pipe(Effect.mapError(() => new RetryableJobFailure({ code: "apply" })));
       registerJob("echo", {
         timeout: mode === "hold" ? Duration.seconds(30) : Duration.seconds(2),
         run: (item) =>
@@ -88,8 +100,9 @@ await Effect.runPromise(
           if (!(yield* processOnce(db))) break;
         }
         const jobs = yield* listJobs(db);
-        const applied = yield* Effect.promise(() => appliedCount(config));
-        process.stdout.write(`FINISHED ${JSON.stringify({ jobs, applied })}\n`);
+        const applied = yield* Effect.promise(() => count(config, "applied"));
+        const calls = yield* Effect.promise(() => count(config, "calls"));
+        process.stdout.write(`FINISHED ${JSON.stringify({ jobs, applied, calls })}\n`);
         return;
       }
       const id = yield* db.transaction((tx) => enqueue(tx, { type: "echo", payload: { n: 1 } }));

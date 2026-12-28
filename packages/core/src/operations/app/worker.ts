@@ -99,7 +99,8 @@ export function runWorker(
           : yield* claimOutbox(db, next.id, lockedUntil);
       if (!claimed) continue;
       held = { kind: next.kind, id: next.id };
-      const stopped = yield* Effect.race(
+      // raceFirst, so a failed finish ends the worker instead of waiting for abort.
+      const stopped = yield* Effect.raceFirst(
         runClaimed(db, next, handler, clock).pipe(Effect.as(false)),
         waitForAbort(signal).pipe(Effect.as(true)),
       );
@@ -203,5 +204,5 @@ function finish(
 ): Effect.Effect<void, DatabaseError> {
   return item.kind === "job"
     ? finishJob(db, item.id, patch, clock.now())
-    : finishOutbox(db, item.id, patch);
+    : finishOutbox(db, item.id, patch, clock.now());
 }

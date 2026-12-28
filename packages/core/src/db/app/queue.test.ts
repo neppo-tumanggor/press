@@ -53,6 +53,7 @@ describe.each(TARGETS)("queue on $name", ({ create }) => {
         "attempts true",
         "locked_until false",
         "last_error false",
+        "run_at true",
       ]),
     );
   });
@@ -368,6 +369,76 @@ describe.each(TARGETS)("queue on $name", ({ create }) => {
         ).toBe(true);
         expect(done.size).toBe(4);
         expect(rows.every((row) => row.attempts <= MAX_ATTEMPTS)).toBe(true);
+      }),
+    );
+  });
+
+  test("lets older waiting work run before a retried event", async () => {
+    await run((db) =>
+      Effect.gen(function* () {
+        const order: string[] = [];
+        registerEvent("flaky", {
+          timeout: Duration.seconds(1),
+          run: () =>
+            Effect.gen(function* () {
+              order.push("event");
+              if (order.filter((step) => step === "event").length === 1) {
+                return yield* Effect.fail(new RetryableJobFailure({ code: "later" }));
+              }
+            }),
+        });
+        registerJob("ok", {
+          timeout: Duration.seconds(1),
+          run: () =>
+            Effect.sync(() => {
+              order.push("job");
+            }),
+        });
+        const t0 = Date.now();
+        yield* db.transaction((tx) =>
+          publish(tx, { type: "flaky", version: 1, payload: { pageId: "p" } }),
+        );
+        yield* db.transaction((tx) =>
+          enqueue(tx, { type: "ok", payload: 1, runAt: new Date(t0 + 200) }),
+        );
+        const clock = { current: t0 + 500, now: () => new Date(clock.current) };
+        expect(yield* processOnce(db, clock)).toBe(true);
+        clock.current = t0 + 600;
+        expect(yield* processOnce(db, clock)).toBe(true);
+        expect(order).toEqual(["event", "job"]);
+      }),
+    );
+  });
+
+  test("stops the worker when the finished job cannot be written", {
+    timeout: 15_000,
+  }, async () => {
+    if (target.config.url) return;
+    const { Database: Sqlite } = await import("bun:sqlite");
+    const { join } = await import("node:path");
+    await run((db) =>
+      Effect.gen(function* () {
+        const started = yield* Latch.make();
+        const lock = new Sqlite(join(target.config.dataDir, "press.db"));
+        registerJob("hold-write", {
+          timeout: Duration.seconds(2),
+          run: () =>
+            Effect.gen(function* () {
+              lock.run("BEGIN IMMEDIATE");
+              yield* started.open;
+            }),
+        });
+        yield* db.transaction((tx) => enqueue(tx, { type: "hold-write", payload: 1 }));
+        const stop = new AbortController();
+        const fiber = yield* runWorker(db, stop.signal).pipe(Effect.forkChild);
+        yield* started.await;
+        const error = yield* Fiber.join(fiber).pipe(Effect.timeout(10_000), Effect.flip);
+        lock.run("ROLLBACK");
+        lock.close();
+        stop.abort();
+        expect(error).toMatchObject({ _tag: "DatabaseBusy" });
+        const [job] = yield* listJobs(db);
+        expect(job).toMatchObject({ status: "running", attempts: 0 });
       }),
     );
   });

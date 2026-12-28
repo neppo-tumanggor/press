@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "e92019c5-a492-4af9-b44d-77c303235b03",
+  "id": "44228f4b-86b4-4926-a0a3-90df87dc1768",
   "prevId": "cebf357d-1b78-4416-b9f4-0f224216d5c0",
   "tables": {
     "outbox": {
@@ -78,6 +78,14 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "run_at": {
+          "name": "run_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "0"
         }
       },
       "indexes": {},

@@ -118,7 +118,9 @@ describe.each(TARGETS)("tables on $name", ({ name, create }) => {
           attempts: 0,
           lockedUntil: null,
           lastError: null,
+          runAt: expect.any(Date),
         });
+        expect(stored?.runAt.getTime()).toBe(stored?.occurredAt.getTime());
         expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7/);
         expect(stored?.occurredAt.getTime()).toBeGreaterThanOrEqual(before);
         expect(stored?.occurredAt.getTime()).toBeLessThanOrEqual(Date.now());

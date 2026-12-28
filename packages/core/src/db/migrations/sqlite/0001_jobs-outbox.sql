@@ -16,4 +16,6 @@ CREATE UNIQUE INDEX `jobs_dedupe_active` ON `jobs` (`dedupe_key`) WHERE "jobs"."
 ALTER TABLE `outbox` ADD `status` text DEFAULT 'pending' NOT NULL;--> statement-breakpoint
 ALTER TABLE `outbox` ADD `attempts` integer DEFAULT 0 NOT NULL;--> statement-breakpoint
 ALTER TABLE `outbox` ADD `locked_until` integer;--> statement-breakpoint
-ALTER TABLE `outbox` ADD `last_error` text;
+ALTER TABLE `outbox` ADD `last_error` text;--> statement-breakpoint
+ALTER TABLE `outbox` ADD `run_at` integer DEFAULT 0 NOT NULL;--> statement-breakpoint
+UPDATE `outbox` SET `run_at` = `occurred_at`;

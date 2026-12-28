@@ -56,9 +56,11 @@ describe.each(TARGETS)("forced job stops on $name", ({ create }) => {
     const report = JSON.parse(finished.slice("FINISHED ".length)) as {
       jobs: { status: string }[];
       applied: number;
+      calls: number;
     };
     expect(report.jobs.every((job) => job.status === "done")).toBe(true);
     expect(report.applied).toBe(1);
+    expect(report.calls).toBe(1);
   });
 
   test("retries a job whose result was not stored, without an extra attempt", async () => {
@@ -75,8 +77,10 @@ describe.each(TARGETS)("forced job stops on $name", ({ create }) => {
     const report = JSON.parse(finished.slice("FINISHED ".length)) as {
       jobs: { status: string; attempts: number }[];
       applied: number;
+      calls: number;
     };
     expect(report.jobs).toEqual([expect.objectContaining({ status: "done", attempts: 0 })]);
     expect(report.applied).toBe(1);
+    expect(report.calls).toBe(2);
   });
 });

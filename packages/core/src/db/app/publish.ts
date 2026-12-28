@@ -17,8 +17,11 @@ export function publish(tx: Transaction, event: NewEvent): Effect.Effect<string,
     // A wrong event is a mistake in the program, so it stops the command as a defect.
     const checked = yield* Effect.sync(() => newEvent.parse(event));
     const id = newId();
+    const occurredAt = new Date();
     yield* tx.query((queries) =>
-      queries.insert(tables(tx.dialect).outbox).values({ ...checked, id, occurredAt: new Date() }),
+      queries
+        .insert(tables(tx.dialect).outbox)
+        .values({ ...checked, id, occurredAt, runAt: occurredAt }),
     );
     return id;
   });
