@@ -1,7 +1,7 @@
 /** @vitest-environment happy-dom */
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { Dashboard } from "./dashboard.tsx";
 
 afterEach(() => {
@@ -42,8 +42,13 @@ test("choosing dark mode stores it on the document", async () => {
 });
 
 test("one failed panel leaves the other panel on the page", () => {
-  render(<Dashboard failActivity />);
-  expect(screen.getByRole("heading", { name: "Overview" })).toBeTruthy();
-  expect(screen.getByRole("alert").textContent).toContain("still works");
-  expect(screen.getByRole("alert").textContent).not.toMatch(/you failed|your fault/i);
+  const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    render(<Dashboard failActivity />);
+    expect(screen.getByRole("heading", { name: "Overview" })).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain("still works");
+    expect(screen.getByRole("alert").textContent).not.toMatch(/you failed|your fault/i);
+  } finally {
+    spy.mockRestore();
+  }
 });
