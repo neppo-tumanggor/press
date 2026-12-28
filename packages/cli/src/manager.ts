@@ -48,6 +48,11 @@ export async function runManager(
   }
 
   const children: Child[] = [];
+  const groupFile = `${database.dataDir}/press.children`;
+  const watchdog = Bun.spawn(
+    [process.execPath, join(here, "watchdog.ts"), String(process.pid), groupFile],
+    { detached: true, stdout: "ignore", stderr: "ignore" },
+  );
   const stop = () => halt(children);
   process.on("SIGTERM", () => {
     void stop();
@@ -59,6 +64,7 @@ export async function runManager(
   try {
     children.push(spawnBackground(env));
     for (let i = 0; i < webProcesses; i++) children.push(spawnWeb(env, port + i));
+    await Bun.write(groupFile, `${children.map((child) => child.pid).join(" ")}\n`);
     for (let i = 0; i < webProcesses; i++) {
       const ready = await waitHealth(port + i);
       if (!ready) {
@@ -72,17 +78,32 @@ export async function runManager(
     await halt(children);
     return code === 0 ? 1 : code;
   } finally {
+    watchdog.kill("SIGKILL");
     locked.release();
   }
 }
 
 async function halt(children: Child[]): Promise<void> {
-  for (const child of children) child.kill("SIGTERM");
+  for (const child of children) killGroup(child.pid, "SIGTERM");
   const finished = Promise.all(children.map((child) => child.exited)).then(() => true);
   const timedOut = Bun.sleep(10_000).then(() => false);
-  if (await Promise.race([finished, timedOut])) return;
-  for (const child of children) child.kill("SIGKILL");
-  await Promise.all(children.map((child) => child.exited));
+  if (!(await Promise.race([finished, timedOut]))) {
+    for (const child of children) killGroup(child.pid, "SIGKILL");
+    await Promise.all(children.map((child) => child.exited));
+  }
+}
+
+function killGroup(pid: number, signal: NodeJS.Signals): void {
+  try {
+    process.kill(-pid, signal);
+  } catch (cause) {
+    void cause;
+    try {
+      process.kill(pid, signal);
+    } catch (error) {
+      void error;
+    }
+  }
 }
 
 function spawnBackground(env: Record<string, string | undefined>): Child {
@@ -91,6 +112,7 @@ function spawnBackground(env: Record<string, string | undefined>): Child {
       env: childEnv(env),
       stdout: "inherit",
       stderr: "inherit",
+      detached: true,
     }),
   );
 }
@@ -101,6 +123,7 @@ function spawnWeb(env: Record<string, string | undefined>, port: number): Child 
       env: childEnv(env),
       stdout: "inherit",
       stderr: "inherit",
+      detached: true,
     }),
   );
 }

@@ -1,7 +1,7 @@
 import { dlopen, FFIType } from "bun:ffi";
 
 const PR_SET_PDEATHSIG = 1;
-const SIGTERM = 15;
+const SIGKILL = 9;
 
 /** Ends this process when the manager dies, including a forced kill. */
 export function dieWithParent(): void {
@@ -14,7 +14,7 @@ export function dieWithParent(): void {
         returns: FFIType.i32,
       },
     });
-    libc.symbols.prctl(PR_SET_PDEATHSIG, SIGTERM, 0, 0, 0);
+    libc.symbols.prctl(PR_SET_PDEATHSIG, SIGKILL, 0, 0, 0);
   }
   setInterval(() => {
     if (process.ppid !== parent) process.exit(1);

@@ -84,15 +84,18 @@ test("locks, migrates once, and answers health", { timeout: 40_000 }, async () =
   manager.kill("SIGKILL");
   await manager.exited;
   const gone = Date.now() + 5_000;
+  let stopped = false;
   while (Date.now() < gone) {
     try {
       await fetch(`http://127.0.0.1:${port}/_press/health`);
     } catch (cause) {
       void cause;
+      stopped = true;
       break;
     }
     await Bun.sleep(50);
   }
+  expect(stopped).toBe(true);
   const again = Bun.spawn([process.execPath, main], {
     env,
     stdout: "ignore",
