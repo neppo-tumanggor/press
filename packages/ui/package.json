@@ -11,6 +11,20 @@
     "./fonts.css": "./src/fonts.css"
   },
   "dependencies": {
-    "@inlang/paraglide-js": "3.5.1"
+    "@base-ui/react": "1.10.0",
+    "@inlang/paraglide-js": "3.5.1",
+    "lucide-react": "1.94.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@storybook/react-vite": "11.0.7",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.15",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "happy-dom": "21.0.4",
+    "storybook": "11.0.7"
   }
 }
