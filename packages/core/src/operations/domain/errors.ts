@@ -58,3 +58,10 @@ export class InvalidMail extends Data.TaggedError("InvalidMail")<{ fields: strin
     return "The mail message is not valid";
   }
 }
+
+/** Mail cannot be sent because settings have not been saved. */
+export class MailNotConfigured extends Data.TaggedError("MailNotConfigured")<Record<never, never>> {
+  override get message(): string {
+    return "Mail settings have not been saved";
+  }
+}

@@ -43,3 +43,10 @@ export const emailSends = pgTable("email_sends", {
   jobId: uuid("job_id").primaryKey(),
   sentAt: timestamp("sent_at", { withTimezone: true, precision: 3 }).notNull(),
 });
+
+export const mailStatus = pgTable("mail_status", {
+  id: text("id").primaryKey(),
+  outcome: text("outcome").notNull(),
+  errorCode: text("error_code"),
+  updatedAt: timestamp("updated_at", { withTimezone: true, precision: 3 }).notNull(),
+});
