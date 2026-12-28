@@ -16,6 +16,9 @@ export function parseServerConfig(
   const webProcesses = wholeNumber(env.PRESS_WEB_PROCESSES, 1, 1);
   if (port === undefined) invalid.push("PRESS_PORT");
   if (webProcesses === undefined) invalid.push("PRESS_WEB_PROCESSES");
+  if (port !== undefined && webProcesses !== undefined && port + webProcesses - 1 > 65535) {
+    invalid.push("PRESS_WEB_PROCESSES");
+  }
   if (
     invalid.length > 0 ||
     !("config" in database) ||
