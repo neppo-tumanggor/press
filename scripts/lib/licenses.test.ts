@@ -46,6 +46,9 @@ test("an exception covers only the packages it names", () => {
   expect(isAllowed("lightningcss-linux-x64-gnu", "MPL-2.0")).toBe(true);
   expect(isAllowed("lightningcssx", "MPL-2.0")).toBe(false);
   expect(isAllowed("lightningcss", "LGPL-3.0-or-later")).toBe(false);
+  expect(isAllowed("axe-core", "MPL-2.0")).toBe(true);
+  expect(isAllowed("@axe-core/playwright", "MPL-2.0")).toBe(true);
+  expect(isAllowed("axe-core-extra", "MPL-2.0")).toBe(false);
 });
 
 test("installed packages are read, and a missing licence fails", async () => {

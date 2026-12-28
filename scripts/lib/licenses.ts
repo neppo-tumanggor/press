@@ -18,6 +18,7 @@ export const ALLOWED = new Set([
 export const EXCEPTIONS: { license: string; packages: RegExp }[] = [
   { license: "LGPL-3.0-or-later", packages: /^@img\/sharp-/ },
   { license: "MPL-2.0", packages: /^lightningcss(-|$)/ },
+  { license: "MPL-2.0", packages: /^(axe-core|@axe-core\/playwright)$/ },
 ];
 
 /** Reads an SPDX expression: any side of OR is enough, AND needs both. Unknown forms fail. */
