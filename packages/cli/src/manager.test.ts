@@ -5,9 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { databaseReady } from "@press/core";
 import { afterEach, expect, test } from "vitest";
+import { createPostgres, dropPostgres, postgresUrl } from "./test-db.ts";
 
 const main = new URL("./main.ts", import.meta.url).pathname;
 const roots: string[] = [];
+const databases: string[] = [];
 const running: { kill(signal?: NodeJS.Signals): void; exited: Promise<number> }[] = [];
 
 afterEach(async () => {
@@ -17,6 +19,7 @@ afterEach(async () => {
     child.kill("SIGKILL");
   }
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  for (const name of databases.splice(0)) await dropPostgres(name);
 }, 20_000);
 
 async function folder(): Promise<string> {
@@ -41,7 +44,7 @@ function freePort(): Promise<number> {
   });
 }
 
-test("locks, migrates once, and answers health", { timeout: 40_000 }, async () => {
+async function locksMigratesAndAnswers(url?: string): Promise<void> {
   const dataDir = await folder();
   const port = await freePort();
   const env: Record<string, string | undefined> = {
@@ -49,7 +52,8 @@ test("locks, migrates once, and answers health", { timeout: 40_000 }, async () =
     PRESS_DATA_DIR: dataDir,
     PRESS_PORT: String(port),
   };
-  delete env.PRESS_DATABASE_URL;
+  if (url) env.PRESS_DATABASE_URL = url;
+  else delete env.PRESS_DATABASE_URL;
   const manager = Bun.spawn([process.execPath, main], {
     env,
     stdout: "ignore",
@@ -75,12 +79,21 @@ test("locks, migrates once, and answers health", { timeout: 40_000 }, async () =
   const commands = await Promise.all(groups.map((pid) => Bun.file(`/proc/${pid}/cmdline`).text()));
   expect(commands.some((command) => command.includes("background.ts"))).toBe(true);
   expect(commands.some((command) => command.includes("web.ts"))).toBe(true);
-  const db = new Sqlite(join(dataDir, "press.db"));
-  const names = db
-    .query<{ name: string }, []>("SELECT name FROM migrations ORDER BY name")
-    .all()
-    .map((row) => row.name);
-  db.close();
+  let names: string[];
+  if (url) {
+    const db = new Bun.SQL(url);
+    names = (
+      (await db.unsafe("SELECT name FROM migrations ORDER BY name")) as { name: string }[]
+    ).map((row) => row.name);
+    await db.close();
+  } else {
+    const db = new Sqlite(join(dataDir, "press.db"));
+    names = db
+      .query<{ name: string }, []>("SELECT name FROM migrations ORDER BY name")
+      .all()
+      .map((row) => row.name);
+    db.close();
+  }
   expect(names).toEqual(["0000_outbox", "0001_jobs-outbox"]);
   const health = await fetch(`http://127.0.0.1:${port}/_press/health`);
   expect(health.status).toBe(200);
@@ -125,7 +138,22 @@ test("locks, migrates once, and answers health", { timeout: 40_000 }, async () =
   again.kill("SIGTERM");
   await again.exited;
   expect(Date.now() - started).toBeLessThan(3_000);
+}
+
+test("locks, migrates once, and answers health", { timeout: 40_000 }, async () => {
+  await locksMigratesAndAnswers();
 });
+
+test.skipIf(!postgresUrl)(
+  "locks, migrates once, and answers health on PostgreSQL",
+  { timeout: 40_000 },
+  async () => {
+    const created = await createPostgres();
+    if (!created) return;
+    databases.push(created.name);
+    await locksMigratesAndAnswers(created.url);
+  },
+);
 
 test("health is unavailable when the database cannot be read", async () => {
   const root = await folder();
