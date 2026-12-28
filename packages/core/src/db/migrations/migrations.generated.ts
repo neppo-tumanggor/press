@@ -9,6 +9,21 @@ export const MIGRATIONS: Record<"sqlite" | "postgres", Migration[]> = {
       "statements": [
         "CREATE TABLE `outbox` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`type` text NOT NULL,\n\t`version` integer NOT NULL,\n\t`occurred_at` integer NOT NULL,\n\t`actor_id` text,\n\t`payload` text NOT NULL\n);\n"
       ]
+    },
+    {
+      "name": "0001_jobs-outbox",
+      "hash": "34ad8f2ebcae73c7e7b2128cefe206316fbfe78b890642d7dd938eb1f07c6bb1",
+      "statements": [
+        "CREATE TABLE `jobs` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`type` text NOT NULL,\n\t`status` text NOT NULL,\n\t`payload` text NOT NULL,\n\t`attempts` integer NOT NULL,\n\t`run_at` integer NOT NULL,\n\t`created_at` integer NOT NULL,\n\t`locked_until` integer,\n\t`last_error` text,\n\t`dedupe_key` text\n);\n",
+        "\nCREATE INDEX `jobs_status_run_at` ON `jobs` (`status`,`run_at`);",
+        "\nCREATE UNIQUE INDEX `jobs_dedupe_active` ON `jobs` (`dedupe_key`) WHERE \"jobs\".\"dedupe_key\" is not null and \"jobs\".\"status\" in ('pending', 'running');",
+        "\nALTER TABLE `outbox` ADD `status` text DEFAULT 'pending' NOT NULL;",
+        "\nALTER TABLE `outbox` ADD `attempts` integer DEFAULT 0 NOT NULL;",
+        "\nALTER TABLE `outbox` ADD `locked_until` integer;",
+        "\nALTER TABLE `outbox` ADD `last_error` text;",
+        "\nALTER TABLE `outbox` ADD `run_at` integer DEFAULT 0 NOT NULL;",
+        "\nUPDATE `outbox` SET `run_at` = `occurred_at`;"
+      ]
     }
   ],
   "postgres": [
@@ -17,6 +32,21 @@ export const MIGRATIONS: Record<"sqlite" | "postgres", Migration[]> = {
       "hash": "d50b081c25708dedaf09e0ad8ed4c33d64005643a24a97f8b0ecb7d6764698ef",
       "statements": [
         "CREATE TABLE \"outbox\" (\n\t\"id\" uuid PRIMARY KEY NOT NULL,\n\t\"type\" text NOT NULL,\n\t\"version\" integer NOT NULL,\n\t\"occurred_at\" timestamp (3) with time zone NOT NULL,\n\t\"actor_id\" uuid,\n\t\"payload\" jsonb NOT NULL\n);\n"
+      ]
+    },
+    {
+      "name": "0001_jobs-outbox",
+      "hash": "7524773bbd757a4772e9c8593892f2f3669e9f45796237e20775518f0516f5cb",
+      "statements": [
+        "CREATE TABLE \"jobs\" (\n\t\"id\" uuid PRIMARY KEY NOT NULL,\n\t\"type\" text NOT NULL,\n\t\"status\" text NOT NULL,\n\t\"payload\" jsonb NOT NULL,\n\t\"attempts\" integer NOT NULL,\n\t\"run_at\" timestamp (3) with time zone NOT NULL,\n\t\"created_at\" timestamp (3) with time zone NOT NULL,\n\t\"locked_until\" timestamp (3) with time zone,\n\t\"last_error\" text,\n\t\"dedupe_key\" text\n);\n",
+        "\nALTER TABLE \"outbox\" ADD COLUMN \"status\" text DEFAULT 'pending' NOT NULL;",
+        "\nALTER TABLE \"outbox\" ADD COLUMN \"attempts\" integer DEFAULT 0 NOT NULL;",
+        "\nALTER TABLE \"outbox\" ADD COLUMN \"locked_until\" timestamp (3) with time zone;",
+        "\nALTER TABLE \"outbox\" ADD COLUMN \"last_error\" text;",
+        "\nALTER TABLE \"outbox\" ADD COLUMN \"run_at\" timestamp (3) with time zone DEFAULT '1970-01-01 00:00:00+00' NOT NULL;",
+        "\nUPDATE \"outbox\" SET \"run_at\" = \"occurred_at\";",
+        "\nCREATE INDEX \"jobs_status_run_at\" ON \"jobs\" USING btree (\"status\",\"run_at\");",
+        "\nCREATE UNIQUE INDEX \"jobs_dedupe_active\" ON \"jobs\" USING btree (\"dedupe_key\") WHERE \"jobs\".\"dedupe_key\" is not null and \"jobs\".\"status\" in ('pending', 'running');"
       ]
     }
   ]
