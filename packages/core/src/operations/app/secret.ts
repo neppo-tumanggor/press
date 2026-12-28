@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
-import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
+import { chmod, link, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Effect } from "effect";
 import { SecretUnavailable } from "../domain/errors.ts";
@@ -24,27 +24,39 @@ export function loadSecret(
       await mkdir(dataDir, { recursive: true, mode: 0o700 });
       await chmod(dataDir, 0o700);
       const path = join(dataDir, FILE);
-      const readKey = async (): Promise<Buffer> => {
-        const stored = (await readFile(path, "utf8")).trim();
-        if (stored === "") throw new Error("empty");
-        return keyFromSecret(stored);
-      };
-      try {
-        return await readKey();
-      } catch (cause) {
-        const code = (cause as NodeJS.ErrnoException).code;
-        if (code !== "ENOENT") {
+      const readKey = async (): Promise<Buffer | undefined> => {
+        try {
+          const stored = (await readFile(path, "utf8")).trim();
+          if (stored === "") return undefined;
+          return keyFromSecret(stored);
+        } catch (cause) {
+          if ((cause as NodeJS.ErrnoException).code === "ENOENT") return undefined;
           throw cause;
         }
-      }
+      };
+      const waitForKey = async (): Promise<Buffer> => {
+        for (let attempt = 0; attempt < 50; attempt++) {
+          const key = await readKey();
+          if (key) return key;
+          await Bun.sleep(10);
+        }
+        throw new Error("empty");
+      };
+      const existing = await readKey();
+      if (existing) return existing;
       const created = randomBytes(32).toString("hex");
+      const pending = join(dataDir, `${FILE}.${randomBytes(8).toString("hex")}.tmp`);
+      await writeFile(pending, `${created}\n`, { mode: 0o600, flag: "wx" });
+      await chmod(pending, 0o600);
       try {
-        await writeFile(path, `${created}\n`, { mode: 0o600, flag: "wx" });
+        await link(pending, path);
         await chmod(path, 0o600);
         return keyFromSecret(created);
       } catch (cause) {
         if ((cause as NodeJS.ErrnoException).code !== "EEXIST") throw cause;
-        return await readKey();
+        return await waitForKey();
+      } finally {
+        await unlink(pending).catch(() => undefined);
       }
     },
     catch: () => new SecretUnavailable({ reason: "unreadable" }),

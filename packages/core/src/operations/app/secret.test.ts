@@ -43,6 +43,28 @@ test("two callers creating the secret together keep the same key", async () => {
   expect(again.equals(first)).toBe(true);
 });
 
+test("two processes creating the secret together keep the same key", async () => {
+  const dir = `/tmp/press-secret-${crypto.randomUUID()}`;
+  const script = `
+    import { Effect } from "effect";
+    import { loadSecret } from "./secret.ts";
+    const key = await Effect.runPromise(loadSecret(${JSON.stringify(dir)}, {}));
+    process.stdout.write(key.toString("hex"));
+  `;
+  const cwd = new URL(".", import.meta.url).pathname;
+  const start = () =>
+    Bun.spawn([process.execPath, "-e", script], { cwd, stdout: "pipe", stderr: "pipe" });
+  const [first, second] = await Promise.all([start(), start()]);
+  const [left, right] = await Promise.all([
+    new Response(first.stdout).text(),
+    new Response(second.stdout).text(),
+  ]);
+  expect(await first.exited).toBe(0);
+  expect(await second.exited).toBe(0);
+  expect(left).toHaveLength(64);
+  expect(left).toBe(right);
+});
+
 test("encrypts a password so the stored value is not the password", () => {
   const key = Buffer.alloc(32, 7);
   const password = "s3cret-mail";
