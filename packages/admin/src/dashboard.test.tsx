@@ -42,7 +42,9 @@ test("choosing dark mode stores it on the document", async () => {
 });
 
 test("one failed panel leaves the other panel on the page", () => {
-  const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+  const spy = vi.spyOn(console, "error").mockImplementation(() => {
+    // React reports the thrown panel error here; the test asserts the fallback instead.
+  });
   try {
     render(<Dashboard failActivity />);
     expect(screen.getByRole("heading", { name: "Overview" })).toBeTruthy();
