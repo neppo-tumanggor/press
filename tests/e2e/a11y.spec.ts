@@ -1,0 +1,23 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page, test } from "@playwright/test";
+
+async function expectNoViolations(page: Page): Promise<void> {
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(results.violations).toEqual([]);
+}
+
+test("the dashboard meets WCAG 2.2 AA in light mode", async ({ page }) => {
+  await page.goto("/_press");
+  await page.getByLabel("Light").check();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await expectNoViolations(page);
+});
+
+test("the dashboard meets WCAG 2.2 AA in dark mode", async ({ page }) => {
+  await page.goto("/_press");
+  await page.getByLabel("Dark").check();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expectNoViolations(page);
+});
