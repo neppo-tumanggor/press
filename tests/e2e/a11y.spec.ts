@@ -21,3 +21,14 @@ test("the dashboard meets WCAG 2.2 AA in dark mode", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expectNoViolations(page);
 });
+
+test("email settings meets WCAG 2.2 AA in light and dark mode", async ({ page }) => {
+  await page.goto("/_press/settings/email");
+  await page.getByLabel("Light").check();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await expectNoViolations(page);
+
+  await page.getByLabel("Dark").check();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expectNoViolations(page);
+});
