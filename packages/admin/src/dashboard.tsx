@@ -12,8 +12,9 @@ import {
   themeCookie,
   writeBrowserCookie,
 } from "@press/ui";
-import { LayoutDashboard, Mail, Menu } from "lucide-react";
+import { LayoutDashboard, LogOut, Mail, Menu, Users } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
+import { requestJson } from "./api-client.ts";
 import styles from "./dashboard.module.css";
 import { PanelBoundary } from "./panel-boundary.tsx";
 
@@ -36,12 +37,21 @@ export function DashboardShell({
   locale?: Locale;
   theme?: Theme;
   title: (locale: Locale) => string;
-  currentPath?: "/_press" | "/_press/settings/email";
+  currentPath?: "/_press" | "/_press/settings/email" | "/_press/users";
   children: (locale: Locale) => ReactNode;
 }) {
   const [locale, setLocale] = useState<Locale>(initialLocale);
   const [theme, setTheme] = useState<Theme>(initialTheme);
   const [menuOpen, setMenuOpen] = useState(false);
+
+  async function onSignOut(): Promise<void> {
+    try {
+      await requestJson<void>("/_press/api/auth/logout", { method: "POST" });
+    } catch {
+      // Redirect to login even if the session was already revoked.
+    }
+    window.location.assign("/_press/login");
+  }
 
   useEffect(() => {
     document.documentElement.lang = locale;
@@ -81,6 +91,14 @@ export function DashboardShell({
           </a>
           <a
             className={styles.link}
+            href="/_press/users"
+            aria-current={currentPath === "/_press/users" ? "page" : undefined}
+          >
+            <Users size={20} aria-hidden="true" />
+            <span className={styles.label}>{m.nav_users({}, { locale })}</span>
+          </a>
+          <a
+            className={styles.link}
             href="/_press/settings/email"
             aria-current={currentPath === "/_press/settings/email" ? "page" : undefined}
           >
@@ -109,6 +127,14 @@ export function DashboardShell({
               setTheme(next);
             }}
           />
+          <Button
+            type="button"
+            variant="secondary"
+            icon={<LogOut size={16} aria-hidden="true" />}
+            onClick={() => void onSignOut()}
+          >
+            {m.auth_logout({}, { locale })}
+          </Button>
         </div>
         {children(locale)}
       </main>

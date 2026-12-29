@@ -12,6 +12,7 @@ import {
   postPasswordResetRequest,
   postUsersInvite,
 } from "./api/auth-handlers.ts";
+import { resolveDashboardRedirect } from "./api/session.ts";
 import { healthResponse } from "./health.ts";
 import { listenForShutdown } from "./shutdown.ts";
 
@@ -74,12 +75,16 @@ function routeIdentityApi(pathname: string, request: Request): Promise<Response>
   return undefined;
 }
 
-export const onRequest = defineMiddleware((context, next) => {
+export const onRequest = defineMiddleware(async (context, next) => {
   const { pathname } = context.url;
   if (pathname === "/_press/health" && context.request.method === "GET") {
     return healthResponse();
   }
   const api = routeIdentityApi(pathname, context.request);
   if (api) return api;
+  if (context.request.method === "GET" || context.request.method === "HEAD") {
+    const redirect = await resolveDashboardRedirect(pathname, context.request);
+    if (redirect) return redirect;
+  }
   return next();
 });

@@ -10,6 +10,8 @@ async function expectNoViolations(page: Page): Promise<void> {
 }
 
 test("the dashboard meets WCAG 2.2 AA in light mode", async ({ page }) => {
+  await signInAsAdmin(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/_press");
   await page.getByLabel("Light").check();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
@@ -17,6 +19,8 @@ test("the dashboard meets WCAG 2.2 AA in light mode", async ({ page }) => {
 });
 
 test("the dashboard meets WCAG 2.2 AA in dark mode", async ({ page }) => {
+  await signInAsAdmin(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/_press");
   await page.getByLabel("Dark").check();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
@@ -40,5 +44,23 @@ test("email settings meets WCAG 2.2 AA in dark mode", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Save settings" })).toBeVisible();
   await page.getByLabel("Dark").check();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expectNoViolations(page);
+});
+
+test("login and users pages meet WCAG 2.2 AA in light and dark mode", async ({ page }) => {
+  await signInAsAdmin(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/_press/users");
+  await expect(page.getByText("E2E Admin")).toBeVisible();
+  await page.getByLabel("Light").check();
+  await expectNoViolations(page);
+  await page.getByLabel("Dark").check();
+  await expectNoViolations(page);
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/_press\/login$/);
+  await page.getByLabel("Light").check();
+  await expectNoViolations(page);
+  await page.getByLabel("Dark").check();
   await expectNoViolations(page);
 });

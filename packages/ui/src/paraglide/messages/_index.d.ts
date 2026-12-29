@@ -2,6 +2,181 @@ type __ParaglideMessageMetadata<Inputs, Options, Markup extends import("../runti
 /**
 * | output |
 * | --- |
+* | "Back to sign in" |
+*
+*/
+export const auth_back_to_login: ((inputs?: Auth_Back_To_LoginInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Auth_Back_To_LoginInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Email" |
+*
+*/
+export const auth_email: ((inputs?: Auth_EmailInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Auth_EmailInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Email or password is not valid." |
+*
+*/
+export const auth_error_credentials: ((inputs?: Auth_Error_CredentialsInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Auth_Error_CredentialsInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Something went wrong. Please try again." |
+*
+*/
+export const auth_error_generic: ((inputs?: Auth_Error_GenericInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Auth_Error_GenericInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Too many failed sign-in attempts. Try again in 15 minutes." |
+*
+*/
+export const auth_error_rate_limited: ((inputs?: Auth_Error_Rate_LimitedInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Auth_Error_Rate_LimitedInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "The setup code is not valid." |
+*
+*/
+export const auth_error_setup_code: ((inputs?: Auth_Error_Setup_CodeInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Auth_Error_Setup_CodeInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "This link is not valid or has expired." |
+*
+*/
+export const auth_error_token: ((inputs?: Auth_Error_TokenInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Auth_Error_TokenInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Forgot password?" |
+*
+*/
+export const auth_forgot_password: ((inputs?: Auth_Forgot_PasswordInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Auth_Forgot_PasswordInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Create account" |
+*
+*/
+export const auth_invite_submit: ((inputs?: Auth_Invite_SubmitInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Auth_Invite_SubmitInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Accept invitation" |
+*
+*/
+export const auth_invite_title: ((inputs?: Auth_Invite_TitleInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Auth_Invite_TitleInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Sign in" |
+*
+*/
+export const auth_login_submit: ((inputs?: Auth_Login_SubmitInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Auth_Login_SubmitInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Sign in" |
+*
+*/
+export const auth_login_title: ((inputs?: Auth_Login_TitleInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Auth_Login_TitleInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Sign out" |
+*
+*/
+export const auth_logout: ((inputs?: Auth_LogoutInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Auth_LogoutInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Name" |
+*
+*/
+export const auth_name: ((inputs?: Auth_NameInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Auth_NameInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "New password" |
+*
+*/
+export const auth_new_password: ((inputs?: Auth_New_PasswordInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Auth_New_PasswordInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Password" |
+*
+*/
+export const auth_password: ((inputs?: Auth_PasswordInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Auth_PasswordInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Use at least 10 characters." |
+*
+*/
+export const auth_password_hint: ((inputs?: Auth_Password_HintInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Auth_Password_HintInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Set new password" |
+*
+*/
+export const auth_reset_confirm_submit: ((inputs?: Auth_Reset_Confirm_SubmitInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Auth_Reset_Confirm_SubmitInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Your password has been updated. You can sign in now." |
+*
+*/
+export const auth_reset_done: ((inputs?: Auth_Reset_DoneInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Auth_Reset_DoneInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Send reset link" |
+*
+*/
+export const auth_reset_request_submit: ((inputs?: Auth_Reset_Request_SubmitInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Auth_Reset_Request_SubmitInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "If an active account matches that email, a reset link has been queued." |
+*
+*/
+export const auth_reset_requested: ((inputs?: Auth_Reset_RequestedInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Auth_Reset_RequestedInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Reset password" |
+*
+*/
+export const auth_reset_title: ((inputs?: Auth_Reset_TitleInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Auth_Reset_TitleInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Setup code" |
+*
+*/
+export const auth_setup_code: ((inputs?: Auth_Setup_CodeInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Auth_Setup_CodeInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Create admin" |
+*
+*/
+export const auth_setup_submit: ((inputs?: Auth_Setup_SubmitInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Auth_Setup_SubmitInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Create admin account" |
+*
+*/
+export const auth_setup_title: ((inputs?: Auth_Setup_TitleInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Auth_Setup_TitleInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
 * | "Close menu" |
 *
 */
@@ -324,6 +499,13 @@ export const nav_email_settings: ((inputs?: Nav_Email_SettingsInputs, options?: 
 /**
 * | output |
 * | --- |
+* | "Users" |
+*
+*/
+export const nav_users: ((inputs?: Nav_UsersInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Nav_UsersInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
 * | "Open menu" |
 *
 */
@@ -391,7 +573,172 @@ export const theme_light: ((inputs?: Theme_LightInputs, options?: { locale?: "en
 *
 */
 export const theme_system: ((inputs?: Theme_SystemInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Theme_SystemInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Delete" |
+*
+*/
+export const users_delete: ((inputs?: Users_DeleteInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Users_DeleteInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Disable" |
+*
+*/
+export const users_disable: ((inputs?: Users_DisableInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Users_DisableInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Enable" |
+*
+*/
+export const users_enable: ((inputs?: Users_EnableInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Users_EnableInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Could not update user." |
+*
+*/
+export const users_error_action: ((inputs?: Users_Error_ActionInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Users_Error_ActionInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "An account with this email already exists." |
+*
+*/
+export const users_error_email_taken: ((inputs?: Users_Error_Email_TakenInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Users_Error_Email_TakenInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "At least one active admin must remain." |
+*
+*/
+export const users_error_last_admin: ((inputs?: Users_Error_Last_AdminInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Users_Error_Last_AdminInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Could not load users." |
+*
+*/
+export const users_error_load: ((inputs?: Users_Error_LoadInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Users_Error_LoadInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Configure email settings before inviting users." |
+*
+*/
+export const users_error_mail_not_configured: ((inputs?: Users_Error_Mail_Not_ConfiguredInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Users_Error_Mail_Not_ConfiguredInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Invite user" |
+*
+*/
+export const users_invite_heading: ((inputs?: Users_Invite_HeadingInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Users_Invite_HeadingInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Send invitation" |
+*
+*/
+export const users_invite_submit: ((inputs?: Users_Invite_SubmitInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Users_Invite_SubmitInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Invitation queued." |
+*
+*/
+export const users_invited: ((inputs?: Users_InvitedInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Users_InvitedInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Accounts" |
+*
+*/
+export const users_list_heading: ((inputs?: Users_List_HeadingInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Users_List_HeadingInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Role" |
+*
+*/
+export const users_role: ((inputs?: Users_RoleInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Users_RoleInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Admin" |
+*
+*/
+export const users_role_admin: ((inputs?: Users_Role_AdminInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Users_Role_AdminInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Author" |
+*
+*/
+export const users_role_author: ((inputs?: Users_Role_AuthorInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Users_Role_AuthorInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Designer" |
+*
+*/
+export const users_role_designer: ((inputs?: Users_Role_DesignerInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Users_Role_DesignerInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Editor" |
+*
+*/
+export const users_role_editor: ((inputs?: Users_Role_EditorInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Users_Role_EditorInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Active" |
+*
+*/
+export const users_status_active: ((inputs?: Users_Status_ActiveInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Users_Status_ActiveInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Disabled" |
+*
+*/
+export const users_status_disabled: ((inputs?: Users_Status_DisabledInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Users_Status_DisabledInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Users" |
+*
+*/
+export const users_title: ((inputs?: Users_TitleInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Users_TitleInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
 export type LocalizedString = import("../runtime.js").LocalizedString;
+export type Auth_Back_To_LoginInputs = {};
+export type Auth_EmailInputs = {};
+export type Auth_Error_CredentialsInputs = {};
+export type Auth_Error_GenericInputs = {};
+export type Auth_Error_Rate_LimitedInputs = {};
+export type Auth_Error_Setup_CodeInputs = {};
+export type Auth_Error_TokenInputs = {};
+export type Auth_Forgot_PasswordInputs = {};
+export type Auth_Invite_SubmitInputs = {};
+export type Auth_Invite_TitleInputs = {};
+export type Auth_Login_SubmitInputs = {};
+export type Auth_Login_TitleInputs = {};
+export type Auth_LogoutInputs = {};
+export type Auth_NameInputs = {};
+export type Auth_New_PasswordInputs = {};
+export type Auth_PasswordInputs = {};
+export type Auth_Password_HintInputs = {};
+export type Auth_Reset_Confirm_SubmitInputs = {};
+export type Auth_Reset_DoneInputs = {};
+export type Auth_Reset_Request_SubmitInputs = {};
+export type Auth_Reset_RequestedInputs = {};
+export type Auth_Reset_TitleInputs = {};
+export type Auth_Setup_CodeInputs = {};
+export type Auth_Setup_SubmitInputs = {};
+export type Auth_Setup_TitleInputs = {};
 export type Close_MenuInputs = {};
 export type Create_PageInputs = {};
 export type Dashboard_TitleInputs = {};
@@ -438,6 +785,7 @@ export type Language_IndonesianInputs = {};
 export type LoadingInputs = {};
 export type Nav_DashboardInputs = {};
 export type Nav_Email_SettingsInputs = {};
+export type Nav_UsersInputs = {};
 export type Open_MenuInputs = {};
 export type Panel_ActivityInputs = {};
 export type Panel_Error_BodyInputs = {};
@@ -448,4 +796,24 @@ export type ThemeInputs = {};
 export type Theme_DarkInputs = {};
 export type Theme_LightInputs = {};
 export type Theme_SystemInputs = {};
+export type Users_DeleteInputs = {};
+export type Users_DisableInputs = {};
+export type Users_EnableInputs = {};
+export type Users_Error_ActionInputs = {};
+export type Users_Error_Email_TakenInputs = {};
+export type Users_Error_Last_AdminInputs = {};
+export type Users_Error_LoadInputs = {};
+export type Users_Error_Mail_Not_ConfiguredInputs = {};
+export type Users_Invite_HeadingInputs = {};
+export type Users_Invite_SubmitInputs = {};
+export type Users_InvitedInputs = {};
+export type Users_List_HeadingInputs = {};
+export type Users_RoleInputs = {};
+export type Users_Role_AdminInputs = {};
+export type Users_Role_AuthorInputs = {};
+export type Users_Role_DesignerInputs = {};
+export type Users_Role_EditorInputs = {};
+export type Users_Status_ActiveInputs = {};
+export type Users_Status_DisabledInputs = {};
+export type Users_TitleInputs = {};
 export {};
