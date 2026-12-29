@@ -5,6 +5,7 @@ All notable changes to Press are recorded here. The format follows [Keep a Chang
 ## [Unreleased]
 
 ### Added
+- On first startup before any admin account exists, Press generates a one-time hashed setup code and prints it to the server terminal.
 - Admins can configure the site mail server at `/_press/settings/email`, send a test email, and see the latest delivery status and error code in English, Indonesian, or Simplified Chinese. Mail passwords are encrypted at rest and never returned by the API or written to logs.
 - Design tokens, Inter, and interface text in English, Indonesian, and Simplified Chinese are in place for the dashboard.
 - Shared buttons, fields, menus, dialogs, and tabs can be used with a keyboard. The UI package also has controls for the three languages and for light or dark mode.
