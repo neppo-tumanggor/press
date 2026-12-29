@@ -1,6 +1,6 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { log, migrateSite } from "@press/core";
+import { log, migrateSite, prepareSetupCode } from "@press/core";
 import { nextRestartDelay } from "./domain/backoff.ts";
 import { parseServerConfig } from "./domain/config.ts";
 import { lockDataDir } from "./lock.ts";
@@ -57,6 +57,18 @@ export async function runManager(
       fail(`Port ${next} is already in use`);
       return 1;
     }
+  }
+
+  const setup = await prepareSetupCode(env);
+  if ("error" in setup) {
+    locked.release();
+    fail(setup.error);
+    return 1;
+  }
+  if (setup.needed && setup.code) {
+    process.stdout.write(
+      `Press setup code: ${setup.code}\nOpen http://127.0.0.1:${port}/_press/setup to create the first admin account.\n`,
+    );
   }
 
   const slots: Slot[] = [];

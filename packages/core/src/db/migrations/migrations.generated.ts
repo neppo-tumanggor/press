@@ -45,6 +45,26 @@ export const MIGRATIONS: Record<"sqlite" | "postgres", Migration[]> = {
       "statements": [
         "CREATE TABLE `mail_status` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`outcome` text NOT NULL,\n\t`error_code` text,\n\t`updated_at` integer NOT NULL\n);\n"
       ]
+    },
+    {
+      "name": "0005_add-identity",
+      "hash": "6a0e227395225c485bd8fd22fe5ee4e16fb47ae0bc7fd1acbda724b17181e4c1",
+      "statements": [
+        "CREATE TABLE `invitations` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`email` text NOT NULL,\n\t`role` text NOT NULL,\n\t`token_hash` text NOT NULL,\n\t`invited_by` text NOT NULL,\n\t`expires_at` integer NOT NULL,\n\t`accepted_at` integer,\n\t`created_at` integer NOT NULL\n);\n",
+        "\nCREATE UNIQUE INDEX `invitations_token_hash_unique` ON `invitations` (`token_hash`);",
+        "\nCREATE INDEX `invitations_email` ON `invitations` (`email`);",
+        "\nCREATE TABLE `login_attempts` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`scope` text NOT NULL,\n\t`key` text NOT NULL,\n\t`attempted_at` integer NOT NULL\n);\n",
+        "\nCREATE INDEX `login_attempts_scope_key_at` ON `login_attempts` (`scope`,`key`,`attempted_at`);",
+        "\nCREATE TABLE `password_resets` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`user_id` text NOT NULL,\n\t`token_hash` text NOT NULL,\n\t`expires_at` integer NOT NULL,\n\t`used_at` integer,\n\t`created_at` integer NOT NULL\n);\n",
+        "\nCREATE UNIQUE INDEX `password_resets_token_hash_unique` ON `password_resets` (`token_hash`);",
+        "\nCREATE INDEX `password_resets_user_id` ON `password_resets` (`user_id`);",
+        "\nCREATE TABLE `sessions` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`user_id` text NOT NULL,\n\t`token_hash` text NOT NULL,\n\t`expires_at` integer NOT NULL,\n\t`created_at` integer NOT NULL\n);\n",
+        "\nCREATE UNIQUE INDEX `sessions_token_hash_unique` ON `sessions` (`token_hash`);",
+        "\nCREATE INDEX `sessions_user_id` ON `sessions` (`user_id`);",
+        "\nCREATE TABLE `setup_codes` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`code_hash` text NOT NULL,\n\t`used_at` integer,\n\t`created_at` integer NOT NULL\n);\n",
+        "\nCREATE TABLE `users` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`email` text NOT NULL,\n\t`name` text NOT NULL,\n\t`password_hash` text NOT NULL,\n\t`role` text NOT NULL,\n\t`status` text NOT NULL,\n\t`locale` text NOT NULL,\n\t`created_at` integer NOT NULL,\n\t`updated_at` integer NOT NULL\n);\n",
+        "\nCREATE UNIQUE INDEX `users_email_unique` ON `users` (`email`);"
+      ]
     }
   ],
   "postgres": [
@@ -89,6 +109,26 @@ export const MIGRATIONS: Record<"sqlite" | "postgres", Migration[]> = {
       "hash": "b70867869f4ee29c05fb3f5babf7e4adbc1331b1aff0378df35441165ad919a3",
       "statements": [
         "CREATE TABLE \"mail_status\" (\n\t\"id\" text PRIMARY KEY NOT NULL,\n\t\"outcome\" text NOT NULL,\n\t\"error_code\" text,\n\t\"updated_at\" timestamp (3) with time zone NOT NULL\n);\n"
+      ]
+    },
+    {
+      "name": "0005_add-identity",
+      "hash": "45cb1972c5340eee640ede6853496af2994875edbbed25f10396c358837fb60c",
+      "statements": [
+        "CREATE TABLE \"invitations\" (\n\t\"id\" uuid PRIMARY KEY NOT NULL,\n\t\"email\" text NOT NULL,\n\t\"role\" text NOT NULL,\n\t\"token_hash\" text NOT NULL,\n\t\"invited_by\" uuid NOT NULL,\n\t\"expires_at\" timestamp (3) with time zone NOT NULL,\n\t\"accepted_at\" timestamp (3) with time zone,\n\t\"created_at\" timestamp (3) with time zone NOT NULL\n);\n",
+        "\nCREATE TABLE \"login_attempts\" (\n\t\"id\" uuid PRIMARY KEY NOT NULL,\n\t\"scope\" text NOT NULL,\n\t\"key\" text NOT NULL,\n\t\"attempted_at\" timestamp (3) with time zone NOT NULL\n);\n",
+        "\nCREATE TABLE \"password_resets\" (\n\t\"id\" uuid PRIMARY KEY NOT NULL,\n\t\"user_id\" uuid NOT NULL,\n\t\"token_hash\" text NOT NULL,\n\t\"expires_at\" timestamp (3) with time zone NOT NULL,\n\t\"used_at\" timestamp (3) with time zone,\n\t\"created_at\" timestamp (3) with time zone NOT NULL\n);\n",
+        "\nCREATE TABLE \"sessions\" (\n\t\"id\" uuid PRIMARY KEY NOT NULL,\n\t\"user_id\" uuid NOT NULL,\n\t\"token_hash\" text NOT NULL,\n\t\"expires_at\" timestamp (3) with time zone NOT NULL,\n\t\"created_at\" timestamp (3) with time zone NOT NULL\n);\n",
+        "\nCREATE TABLE \"setup_codes\" (\n\t\"id\" text PRIMARY KEY NOT NULL,\n\t\"code_hash\" text NOT NULL,\n\t\"used_at\" timestamp (3) with time zone,\n\t\"created_at\" timestamp (3) with time zone NOT NULL\n);\n",
+        "\nCREATE TABLE \"users\" (\n\t\"id\" uuid PRIMARY KEY NOT NULL,\n\t\"email\" text NOT NULL,\n\t\"name\" text NOT NULL,\n\t\"password_hash\" text NOT NULL,\n\t\"role\" text NOT NULL,\n\t\"status\" text NOT NULL,\n\t\"locale\" text NOT NULL,\n\t\"created_at\" timestamp (3) with time zone NOT NULL,\n\t\"updated_at\" timestamp (3) with time zone NOT NULL\n);\n",
+        "\nCREATE UNIQUE INDEX \"invitations_token_hash_unique\" ON \"invitations\" USING btree (\"token_hash\");",
+        "\nCREATE INDEX \"invitations_email\" ON \"invitations\" USING btree (\"email\");",
+        "\nCREATE INDEX \"login_attempts_scope_key_at\" ON \"login_attempts\" USING btree (\"scope\",\"key\",\"attempted_at\");",
+        "\nCREATE UNIQUE INDEX \"password_resets_token_hash_unique\" ON \"password_resets\" USING btree (\"token_hash\");",
+        "\nCREATE INDEX \"password_resets_user_id\" ON \"password_resets\" USING btree (\"user_id\");",
+        "\nCREATE UNIQUE INDEX \"sessions_token_hash_unique\" ON \"sessions\" USING btree (\"token_hash\");",
+        "\nCREATE INDEX \"sessions_user_id\" ON \"sessions\" USING btree (\"user_id\");",
+        "\nCREATE UNIQUE INDEX \"users_email_unique\" ON \"users\" USING btree (\"email\");"
       ]
     }
   ]
