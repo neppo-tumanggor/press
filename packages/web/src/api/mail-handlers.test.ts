@@ -1,0 +1,213 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { migrateSite, ROLES } from "@press/core";
+import { afterEach, beforeEach, expect, test } from "vitest";
+import { getMailSettings, getMailStatus, postTestEmail, putMailSettings } from "./mail-handlers.ts";
+
+let dataDir = "";
+let env: Record<string, string | undefined> = {};
+
+beforeEach(async () => {
+  dataDir = await mkdtemp(join(tmpdir(), "press-mail-api-"));
+  env = { PRESS_DATA_DIR: dataDir };
+  const err = await migrateSite(env);
+  expect(err).toBeUndefined();
+});
+
+afterEach(async () => {
+  if (dataDir) await rm(dataDir, { recursive: true, force: true });
+});
+
+test("GET and PUT /_press/api/settings/email save settings and never return the password", async () => {
+  const empty = await getMailSettings(env);
+  expect(empty.status).toBe(200);
+  expect(await empty.json()).toEqual({ settings: null });
+
+  const secret = "s3cr3t-mail-pass-value";
+  const put = await putMailSettings(
+    new Request("http://localhost/_press/api/settings/email", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        host: "127.0.0.1",
+        port: 2525,
+        encryption: "none",
+        username: "mailer",
+        password: secret,
+        fromAddress: "site@example.com",
+        fromName: "Press Site",
+      }),
+    }),
+    env,
+  );
+  expect(put.status).toBe(200);
+  const putText = await put.text();
+  expect(putText).not.toContain(secret);
+  expect(JSON.parse(putText)).toEqual({
+    settings: {
+      host: "127.0.0.1",
+      port: 2525,
+      encryption: "none",
+      username: "mailer",
+      fromAddress: "site@example.com",
+      fromName: "Press Site",
+      passwordSet: true,
+    },
+  });
+
+  const get = await getMailSettings(env);
+  expect(get.status).toBe(200);
+  const getText = await get.text();
+  expect(getText).not.toContain(secret);
+  expect(JSON.parse(getText)).toEqual({
+    settings: {
+      host: "127.0.0.1",
+      port: 2525,
+      encryption: "none",
+      username: "mailer",
+      fromAddress: "site@example.com",
+      fromName: "Press Site",
+      passwordSet: true,
+    },
+  });
+});
+
+test("invalid settings, invalid JSON, and test email errors follow the API error shape", async () => {
+  const badJson = await putMailSettings(
+    new Request("http://localhost/_press/api/settings/email", {
+      method: "PUT",
+      body: "{not-json",
+    }),
+    env,
+  );
+  expect(badJson.status).toBe(400);
+  expect(await badJson.json()).toEqual({
+    error: { code: "invalid_json", message: "Request body must be valid JSON." },
+  });
+
+  const invalid = await putMailSettings(
+    new Request("http://localhost/_press/api/settings/email", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        host: "",
+        port: 0,
+        encryption: "none",
+        fromAddress: "not-an-email",
+      }),
+    }),
+    env,
+  );
+  expect(invalid.status).toBe(400);
+  const invalidBody = (await invalid.json()) as {
+    error: { code: string; message: string; fields?: Record<string, string> };
+  };
+  expect(invalidBody.error.code).toBe("invalid_mail_settings");
+  expect(invalidBody.error.fields?.host).toBe("invalid");
+  expect(invalidBody.error.fields?.port).toBe("invalid");
+  expect(invalidBody.error.fields?.fromAddress).toBe("invalid");
+
+  const unconfigured = await postTestEmail(
+    new Request("http://localhost/_press/api/settings/email/test", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ to: "admin@example.com" }),
+    }),
+    env,
+  );
+  expect(unconfigured.status).toBe(409);
+  expect(await unconfigured.json()).toEqual({
+    error: { code: "mail_not_configured", message: "Mail settings have not been saved yet." },
+  });
+
+  const badAddress = await postTestEmail(
+    new Request("http://localhost/_press/api/settings/email/test", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ to: "bad-address" }),
+    }),
+    env,
+  );
+  expect(badAddress.status).toBe(400);
+  expect(await badAddress.json()).toEqual({
+    error: {
+      code: "invalid_mail",
+      message: "Recipient address is invalid.",
+      fields: { to: "invalid" },
+    },
+  });
+});
+
+test("POST /_press/api/settings/email/test queues a job after settings exist and status reads cleanly", async () => {
+  const statusBefore = await getMailStatus(env);
+  expect(statusBefore.status).toBe(200);
+  expect(await statusBefore.json()).toEqual({ status: null });
+
+  const saved = await putMailSettings(
+    new Request("http://localhost/_press/api/settings/email", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        host: "127.0.0.1",
+        port: 2525,
+        encryption: "starttls",
+        fromAddress: "site@example.com",
+      }),
+    }),
+    env,
+  );
+  expect(saved.status).toBe(200);
+
+  const queued = await postTestEmail(
+    new Request("http://localhost/_press/api/settings/email/test", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ to: "admin@example.com" }),
+    }),
+    env,
+  );
+  expect(queued.status).toBe(202);
+  const body = (await queued.json()) as { jobId: string };
+  expect(body.jobId.length).toBeGreaterThan(0);
+});
+
+test("non-admin roles are rejected with 403 across all mail endpoints", async () => {
+  for (const role of ROLES) {
+    if (role === "admin") continue;
+    const actor = { role };
+    expect((await getMailSettings(env, actor)).status).toBe(403);
+    expect((await getMailStatus(env, actor)).status).toBe(403);
+    expect(
+      (
+        await putMailSettings(
+          new Request("http://localhost/_press/api/settings/email", {
+            method: "PUT",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              host: "127.0.0.1",
+              port: 2525,
+              encryption: "none",
+              fromAddress: "site@example.com",
+            }),
+          }),
+          env,
+          actor,
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await postTestEmail(
+          new Request("http://localhost/_press/api/settings/email/test", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ to: "admin@example.com" }),
+          }),
+          env,
+          actor,
+        )
+      ).status,
+    ).toBe(403);
+  }
+});

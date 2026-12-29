@@ -12,8 +12,8 @@ import {
   themeCookie,
   writeBrowserCookie,
 } from "@press/ui";
-import { LayoutDashboard, Menu } from "lucide-react";
-import { useEffect, useState } from "react";
+import { LayoutDashboard, Mail, Menu } from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
 import styles from "./dashboard.module.css";
 import { PanelBoundary } from "./panel-boundary.tsx";
 
@@ -26,14 +26,18 @@ function BrokenPanel(): never {
   throw new Error("panel failed");
 }
 
-export function Dashboard({
+export function DashboardShell({
   locale: initialLocale = "en",
   theme: initialTheme = "system",
-  failActivity = false,
+  title,
+  currentPath = "/_press",
+  children,
 }: {
   locale?: Locale;
   theme?: Theme;
-  failActivity?: boolean;
+  title: (locale: Locale) => string;
+  currentPath?: "/_press" | "/_press/settings/email";
+  children: (locale: Locale) => ReactNode;
 }) {
   const [locale, setLocale] = useState<Locale>(initialLocale);
   const [theme, setTheme] = useState<Theme>(initialTheme);
@@ -67,14 +71,26 @@ export function Dashboard({
           onClick={() => setMenuOpen((open) => !open)}
         />
         <div className={styles.links}>
-          <a className={styles.link} href="/_press">
+          <a
+            className={styles.link}
+            href="/_press"
+            aria-current={currentPath === "/_press" ? "page" : undefined}
+          >
             <LayoutDashboard size={20} aria-hidden="true" />
             <span className={styles.label}>{m.nav_dashboard({}, { locale })}</span>
+          </a>
+          <a
+            className={styles.link}
+            href="/_press/settings/email"
+            aria-current={currentPath === "/_press/settings/email" ? "page" : undefined}
+          >
+            <Mail size={20} aria-hidden="true" />
+            <span className={styles.label}>{m.nav_email_settings({}, { locale })}</span>
           </a>
         </div>
       </nav>
       <main id="press-main" className={styles.main}>
-        <h1>{m.dashboard_title({}, { locale })}</h1>
+        <h1>{title(locale)}</h1>
         <div className={styles.tools}>
           <LanguagePicker
             label={m.language({}, { locale })}
@@ -94,22 +110,47 @@ export function Dashboard({
             }}
           />
         </div>
+        {children(locale)}
+      </main>
+    </div>
+  );
+}
+
+export function Dashboard({
+  locale = "en",
+  theme = "system",
+  failActivity = false,
+}: {
+  locale?: Locale;
+  theme?: Theme;
+  failActivity?: boolean;
+}) {
+  return (
+    <DashboardShell
+      locale={locale}
+      theme={theme}
+      currentPath="/_press"
+      title={(activeLocale) => m.dashboard_title({}, { locale: activeLocale })}
+    >
+      {(activeLocale) => (
         <div className={styles.panels}>
-          <PanelBoundary locale={locale}>
-            <Panel title={m.panel_overview({}, { locale })}>
+          <PanelBoundary locale={activeLocale}>
+            <Panel title={m.panel_overview({}, { locale: activeLocale })}>
               <EmptyState
-                locale={locale}
-                action={<Button type="button">{m.create_page({}, { locale })}</Button>}
+                locale={activeLocale}
+                action={
+                  <Button type="button">{m.create_page({}, { locale: activeLocale })}</Button>
+                }
               />
             </Panel>
           </PanelBoundary>
-          <PanelBoundary locale={locale}>
-            <Panel title={m.panel_activity({}, { locale })}>
-              {failActivity ? <BrokenPanel /> : <p>{m.empty_body({}, { locale })}</p>}
+          <PanelBoundary locale={activeLocale}>
+            <Panel title={m.panel_activity({}, { locale: activeLocale })}>
+              {failActivity ? <BrokenPanel /> : <p>{m.empty_body({}, { locale: activeLocale })}</p>}
             </Panel>
           </PanelBoundary>
         </div>
-      </main>
-    </div>
+      )}
+    </DashboardShell>
   );
 }

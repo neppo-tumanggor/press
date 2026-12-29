@@ -27,3 +27,26 @@ test("a phone can open the dashboard menu", async ({ page }) => {
   await page.getByRole("button", { name: "Open menu" }).click();
   await expect(page.getByRole("link", { name: "Dashboard" })).toBeVisible();
 });
+
+test("email settings can be saved without exposing the password and queue a test email", async ({
+  page,
+}) => {
+  await page.goto("/_press/settings/email");
+  await expect(page.getByRole("heading", { level: 1, name: "Email settings" })).toBeVisible();
+  await expect(page.getByText("No emails have been sent yet.")).toBeVisible();
+
+  await page.getByLabel("Host").fill("127.0.0.1");
+  await page.getByLabel("Port").fill("2525");
+  await page.getByLabel("Encryption").selectOption("none");
+  await page.getByLabel("Password").fill("top-secret-pass");
+  await page.getByLabel("From address").fill("site@example.com");
+  await page.getByRole("button", { name: "Save settings" }).click();
+
+  await expect(page.getByText("Email settings saved.")).toBeVisible();
+  await expect(page.getByLabel("Password", { exact: true })).toHaveValue("");
+  await expect(page.getByText("A password is saved. Leave blank to keep it.")).toBeVisible();
+
+  await page.getByLabel("Recipient address").fill("admin@example.com");
+  await page.getByRole("button", { name: "Send test email" }).click();
+  await expect(page.getByText("Test email queued.")).toBeVisible();
+});

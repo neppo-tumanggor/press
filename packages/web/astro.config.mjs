@@ -10,9 +10,26 @@ export default defineConfig({
     {
       name: "press-dashboard",
       hooks: {
-        // Astro ignores folders that start with "_" under pages, so the route is added here.
-        "astro:config:setup": ({ injectRoute }) =>
-          injectRoute({ pattern: "/_press", entrypoint: "./src/dashboard/index.astro" }),
+        // Astro ignores folders that start with "_" under pages, so the routes are added here.
+        "astro:config:setup": ({ injectRoute }) => {
+          injectRoute({ pattern: "/_press", entrypoint: "./src/dashboard/index.astro" });
+          injectRoute({
+            pattern: "/_press/settings/email",
+            entrypoint: "./src/dashboard/settings-email.astro",
+          });
+          injectRoute({
+            pattern: "/_press/api/settings/email",
+            entrypoint: "./src/api/settings-email.ts",
+          });
+          injectRoute({
+            pattern: "/_press/api/settings/email/test",
+            entrypoint: "./src/api/settings-email-test.ts",
+          });
+          injectRoute({
+            pattern: "/_press/api/settings/email/status",
+            entrypoint: "./src/api/settings-email-status.ts",
+          });
+        },
       },
     },
   ],
