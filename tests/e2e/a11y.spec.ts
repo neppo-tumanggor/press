@@ -22,12 +22,19 @@ test("the dashboard meets WCAG 2.2 AA in dark mode", async ({ page }) => {
   await expectNoViolations(page);
 });
 
-test("email settings meets WCAG 2.2 AA in light and dark mode", async ({ page }) => {
+test("email settings meets WCAG 2.2 AA in light mode", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/_press/settings/email");
+  await expect(page.getByRole("button", { name: "Save settings" })).toBeVisible();
   await page.getByLabel("Light").check();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await expectNoViolations(page);
+});
 
+test("email settings meets WCAG 2.2 AA in dark mode", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/_press/settings/email");
+  await expect(page.getByRole("button", { name: "Save settings" })).toBeVisible();
   await page.getByLabel("Dark").check();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expectNoViolations(page);
