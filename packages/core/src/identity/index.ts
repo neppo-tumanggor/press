@@ -7,6 +7,13 @@ export {
   setupFirstAdmin,
 } from "./app/setup.ts";
 export {
+  acceptInvitation,
+  deleteUser,
+  inviteUser,
+  listUsers,
+  setUserStatus,
+} from "./app/users.ts";
+export {
   AlreadyInitialized,
   EmailTaken,
   InvalidCredentials,
