@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { signInAsAdmin } from "./auth-helper.ts";
 
 test("the dashboard shell can change language and appearance", async ({ page }) => {
+  await signInAsAdmin(page);
   await page.goto("/_press");
   await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
   await expect(page.getByLabel("English")).toBeChecked();
@@ -23,6 +24,7 @@ test("the public page still ships no React", async ({ page }) => {
 });
 
 test("a phone can open the dashboard menu", async ({ page }) => {
+  await signInAsAdmin(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/_press");
   await page.getByRole("button", { name: "Open menu" }).click();
@@ -51,4 +53,22 @@ test("email settings can be saved without exposing the password and queue a test
   await page.getByLabel("Recipient address").fill("admin@example.com");
   await page.getByRole("button", { name: "Send test email" }).click();
   await expect(page.getByText("Test email queued.")).toBeVisible();
+});
+
+test("unauthenticated dashboard redirects to login, sign-out revokes access, and users page protects last admin", async ({
+  page,
+}) => {
+  await signInAsAdmin(page);
+  await page.goto("/_press/users");
+  await expect(page.getByRole("heading", { level: 1, name: "Users" })).toBeVisible();
+  await expect(page.getByText("E2E Admin")).toBeVisible();
+
+  await page.getByRole("button", { name: "Disable" }).first().click();
+  await expect(page.getByText("At least one active admin must remain.")).toBeVisible();
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/_press\/login$/);
+
+  await page.goto("/_press");
+  await expect(page).toHaveURL(/\/_press\/login$/);
 });

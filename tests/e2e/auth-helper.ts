@@ -27,25 +27,27 @@ export async function signInAsAdmin(page: Page): Promise<void> {
   if (!dataDir) throw new Error("PRESS_E2E_DATA_DIR is not set");
 
   const origin = "http://127.0.0.1:4400";
-  const setup = readSetupCode(dataDir);
-  if (setup.needed && setup.code) {
-    const res = await page.request.post("/_press/api/auth/setup", {
-      headers: { origin },
-      data: {
-        code: setup.code,
-        email: ADMIN_EMAIL,
-        name: "E2E Admin",
-        password: ADMIN_PASSWORD,
-      },
-    });
-    if (res.ok()) return;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const setup = readSetupCode(dataDir);
+    if (setup.needed && setup.code) {
+      const res = await page.request.post("/_press/api/auth/setup", {
+        headers: { origin },
+        data: {
+          code: setup.code,
+          email: ADMIN_EMAIL,
+          name: "E2E Admin",
+          password: ADMIN_PASSWORD,
+        },
+      });
+      if (res.ok()) return;
+    } else {
+      const loginRes = await page.request.post("/_press/api/auth/login", {
+        headers: { origin },
+        data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
+      });
+      if (loginRes.ok()) return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
   }
-
-  const loginRes = await page.request.post("/_press/api/auth/login", {
-    headers: { origin },
-    data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-  });
-  if (!loginRes.ok()) {
-    throw new Error(`E2E admin login failed with ${loginRes.status()}`);
-  }
+  throw new Error("E2E admin sign-in failed after retries");
 }

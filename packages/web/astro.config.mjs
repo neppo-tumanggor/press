@@ -13,6 +13,14 @@ export default defineConfig({
         // Astro ignores folders that start with "_" under pages, so the routes are added here.
         "astro:config:setup": ({ injectRoute }) => {
           injectRoute({ pattern: "/_press", entrypoint: "./src/dashboard/index.astro" });
+          injectRoute({ pattern: "/_press/setup", entrypoint: "./src/dashboard/setup.astro" });
+          injectRoute({ pattern: "/_press/login", entrypoint: "./src/dashboard/login.astro" });
+          injectRoute({
+            pattern: "/_press/reset-password",
+            entrypoint: "./src/dashboard/reset-password.astro",
+          });
+          injectRoute({ pattern: "/_press/invite", entrypoint: "./src/dashboard/invite.astro" });
+          injectRoute({ pattern: "/_press/users", entrypoint: "./src/dashboard/users.astro" });
           injectRoute({
             pattern: "/_press/settings/email",
             entrypoint: "./src/dashboard/settings-email.astro",
