@@ -40,9 +40,11 @@ export const loginInput = z.strictObject({
   ip: z.string().trim().min(1).max(128),
 });
 
+const httpBaseUrl = z.url({ protocol: /^https?$/ }).max(512);
+
 export const resetRequestInput = z.strictObject({
   email: emailInput,
-  baseUrl: z.url().max(512),
+  baseUrl: httpBaseUrl,
 });
 
 export const resetConfirmInput = z.strictObject({
@@ -53,7 +55,7 @@ export const resetConfirmInput = z.strictObject({
 export const inviteUserInput = z.strictObject({
   email: emailInput,
   role: z.enum(BUILT_IN_ROLES),
-  baseUrl: z.url().max(512),
+  baseUrl: httpBaseUrl,
 });
 
 export const acceptInviteInput = z.strictObject({
