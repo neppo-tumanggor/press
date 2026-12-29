@@ -1,0 +1,457 @@
+import {
+  acceptInvitation,
+  confirmPasswordReset,
+  deleteUser,
+  inviteUser,
+  listUsers,
+  login,
+  logout,
+  openDatabase,
+  readConfig,
+  requestPasswordReset,
+  setUserStatus,
+  setupFirstAdmin,
+  type UserView,
+} from "@press/core";
+import { Effect } from "effect";
+import { z } from "zod";
+import {
+  checkCsrf,
+  clearSessionCookie,
+  clientIp,
+  lookupRequestSession,
+  publicBaseUrl,
+  readSessionCookie,
+  sessionSetCookie,
+} from "./session.ts";
+
+const HEADERS = {
+  "content-type": "application/json; charset=utf-8",
+  "cache-control": "no-store",
+} as const;
+
+const resetRequestBody = z.strictObject({ email: z.string() });
+const inviteBody = z.strictObject({ email: z.string(), role: z.string() });
+const statusBody = z.strictObject({ status: z.string() });
+
+function json(body: unknown, status = 200, extraHeaders?: Record<string, string>): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: extraHeaders ? { ...HEADERS, ...extraHeaders } : HEADERS,
+  });
+}
+
+function errorResponse(
+  status: number,
+  code: string,
+  message: string,
+  fields?: Record<string, string>,
+): Response {
+  return json({ error: fields ? { code, message, fields } : { code, message } }, status);
+}
+
+function fieldMap(fields: readonly string[]): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const field of fields) result[field] = "invalid";
+  return result;
+}
+
+function serializeUser(user: UserView) {
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    role: user.role,
+    status: user.status,
+    locale: user.locale,
+    createdAt: user.createdAt.toISOString(),
+  };
+}
+
+async function readJson(request: Request): Promise<{ ok: true; value: unknown } | { ok: false }> {
+  try {
+    return { ok: true, value: await request.json() };
+  } catch {
+    return { ok: false };
+  }
+}
+
+function mapIdentityError(error: unknown): Response {
+  if (error && typeof error === "object" && "_tag" in error) {
+    const tag = (error as { _tag: unknown })._tag;
+    if (tag === "Forbidden") return errorResponse(403, "forbidden", "Admin access is required.");
+    if (tag === "InvalidSetupCode") {
+      return errorResponse(400, "invalid_setup_code", "The setup code is not valid.");
+    }
+    if (tag === "AlreadyInitialized") {
+      return errorResponse(409, "already_initialized", "Press already has an admin account.");
+    }
+    if (tag === "InvalidUserInput" && "fields" in error && Array.isArray(error.fields)) {
+      return errorResponse(
+        400,
+        "invalid_input",
+        "The submitted values are not valid.",
+        fieldMap(error.fields as string[]),
+      );
+    }
+    if (tag === "InvalidCredentials") {
+      return errorResponse(401, "invalid_credentials", "Email or password is not valid.");
+    }
+    if (tag === "RateLimited") {
+      return errorResponse(
+        429,
+        "rate_limited",
+        "Too many failed login attempts. Try again in 15 minutes.",
+      );
+    }
+    if (tag === "InvalidToken") {
+      return errorResponse(400, "invalid_token", "The token is not valid or has expired.");
+    }
+    if (tag === "EmailTaken") {
+      return errorResponse(409, "email_taken", "An account with this email already exists.");
+    }
+    if (tag === "MailNotConfigured") {
+      return errorResponse(409, "mail_not_configured", "Mail settings have not been saved yet.");
+    }
+    if (tag === "LastAdmin") {
+      return errorResponse(409, "last_admin", "At least one active admin must remain.");
+    }
+    if (tag === "UserNotFound") {
+      return errorResponse(404, "user_not_found", "The user was not found.");
+    }
+  }
+  return errorResponse(503, "unavailable", "Service is temporarily unavailable.");
+}
+
+async function runScoped<A>(
+  program: Effect.Effect<A, unknown, never>,
+  onSuccess: (value: A) => Response,
+): Promise<Response> {
+  const exit = await Effect.runPromiseExit(program);
+  if (exit._tag === "Success") return onSuccess(exit.value);
+  const reason = exit.cause.reasons[0];
+  const error = reason && reason._tag === "Fail" ? reason.error : undefined;
+  return mapIdentityError(error);
+}
+
+export async function getAuthSession(
+  request: Request,
+  env: Record<string, string | undefined> = process.env,
+): Promise<Response> {
+  const session = await lookupRequestSession(request, env);
+  if (!session.ok) {
+    return errorResponse(503, "unavailable", "Service is temporarily unavailable.");
+  }
+  return json({
+    initialized: session.initialized,
+    user: session.user ? serializeUser(session.user) : null,
+  });
+}
+
+export async function postAuthSetup(
+  request: Request,
+  env: Record<string, string | undefined> = process.env,
+): Promise<Response> {
+  if (!checkCsrf(request, env)) {
+    return errorResponse(403, "csrf_rejected", "Cross-site request rejected.");
+  }
+  const parsed = await readJson(request);
+  if (!parsed.ok) {
+    return errorResponse(400, "invalid_json", "Request body must be valid JSON.");
+  }
+  const program = Effect.gen(function* () {
+    const config = yield* readConfig(env);
+    const db = yield* openDatabase(config);
+    return yield* setupFirstAdmin(db, parsed.value);
+  }).pipe(Effect.scoped);
+
+  return runScoped(program, ({ user, sessionToken }) =>
+    json({ user: serializeUser(user) }, 201, {
+      "set-cookie": sessionSetCookie(sessionToken, request, env),
+    }),
+  );
+}
+
+export async function postAuthLogin(
+  request: Request,
+  env: Record<string, string | undefined> = process.env,
+): Promise<Response> {
+  if (!checkCsrf(request, env)) {
+    return errorResponse(403, "csrf_rejected", "Cross-site request rejected.");
+  }
+  const parsed = await readJson(request);
+  if (!parsed.ok || !parsed.value || typeof parsed.value !== "object") {
+    return errorResponse(400, "invalid_json", "Request body must be valid JSON.");
+  }
+  const body = parsed.value as Record<string, unknown>;
+  const ip = clientIp(request, env);
+  const program = Effect.gen(function* () {
+    const config = yield* readConfig(env);
+    const db = yield* openDatabase(config);
+    return yield* login(db, {
+      email: body.email,
+      password: body.password,
+      ip,
+    });
+  }).pipe(Effect.scoped);
+
+  return runScoped(program, ({ user, sessionToken }) =>
+    json({ user: serializeUser(user) }, 200, {
+      "set-cookie": sessionSetCookie(sessionToken, request, env),
+    }),
+  );
+}
+
+export async function postAuthLogout(
+  request: Request,
+  env: Record<string, string | undefined> = process.env,
+): Promise<Response> {
+  if (!checkCsrf(request, env)) {
+    return errorResponse(403, "csrf_rejected", "Cross-site request rejected.");
+  }
+  const token = readSessionCookie(request);
+  const clearResponse = () =>
+    new Response(null, {
+      status: 204,
+      headers: {
+        "cache-control": "no-store",
+        "set-cookie": clearSessionCookie(request, env),
+      },
+    });
+  if (!token) return clearResponse();
+
+  const program = Effect.gen(function* () {
+    const config = yield* readConfig(env);
+    const db = yield* openDatabase(config);
+    yield* logout(db, token);
+  }).pipe(Effect.scoped);
+
+  return runScoped(program, clearResponse);
+}
+
+export async function postPasswordResetRequest(
+  request: Request,
+  env: Record<string, string | undefined> = process.env,
+): Promise<Response> {
+  if (!checkCsrf(request, env)) {
+    return errorResponse(403, "csrf_rejected", "Cross-site request rejected.");
+  }
+  const baseUrl = publicBaseUrl(request, env);
+  if (!baseUrl) {
+    return errorResponse(400, "invalid_origin", "Request host is not valid.");
+  }
+  const parsed = await readJson(request);
+  if (!parsed.ok) {
+    return errorResponse(400, "invalid_json", "Request body must be valid JSON.");
+  }
+  const body = resetRequestBody.safeParse(parsed.value);
+  if (!body.success) {
+    return errorResponse(400, "invalid_input", "The submitted values are not valid.", {
+      email: "invalid",
+    });
+  }
+  const program = Effect.gen(function* () {
+    const config = yield* readConfig(env);
+    const db = yield* openDatabase(config);
+    yield* requestPasswordReset(db, {
+      email: body.data.email,
+      baseUrl,
+    });
+  }).pipe(Effect.scoped);
+
+  return runScoped(program, () => json({ ok: true }, 202));
+}
+
+export async function postPasswordResetConfirm(
+  request: Request,
+  env: Record<string, string | undefined> = process.env,
+): Promise<Response> {
+  if (!checkCsrf(request, env)) {
+    return errorResponse(403, "csrf_rejected", "Cross-site request rejected.");
+  }
+  const parsed = await readJson(request);
+  if (!parsed.ok) {
+    return errorResponse(400, "invalid_json", "Request body must be valid JSON.");
+  }
+  const program = Effect.gen(function* () {
+    const config = yield* readConfig(env);
+    const db = yield* openDatabase(config);
+    yield* confirmPasswordReset(db, parsed.value);
+  }).pipe(Effect.scoped);
+
+  return runScoped(program, () => json({ ok: true }, 200));
+}
+
+export async function postInviteAccept(
+  request: Request,
+  env: Record<string, string | undefined> = process.env,
+): Promise<Response> {
+  if (!checkCsrf(request, env)) {
+    return errorResponse(403, "csrf_rejected", "Cross-site request rejected.");
+  }
+  const parsed = await readJson(request);
+  if (!parsed.ok) {
+    return errorResponse(400, "invalid_json", "Request body must be valid JSON.");
+  }
+  const program = Effect.gen(function* () {
+    const config = yield* readConfig(env);
+    const db = yield* openDatabase(config);
+    return yield* acceptInvitation(db, parsed.value);
+  }).pipe(Effect.scoped);
+
+  return runScoped(program, ({ user, sessionToken }) =>
+    json({ user: serializeUser(user) }, 201, {
+      "set-cookie": sessionSetCookie(sessionToken, request, env),
+    }),
+  );
+}
+
+async function requireUser(
+  request: Request,
+  env: Record<string, string | undefined>,
+): Promise<{ ok: true; user: UserView } | { ok: false; response: Response }> {
+  const session = await lookupRequestSession(request, env);
+  if (!session.ok) {
+    return {
+      ok: false,
+      response: errorResponse(503, "unavailable", "Service is temporarily unavailable."),
+    };
+  }
+  if (!session.user) {
+    return {
+      ok: false,
+      response: errorResponse(401, "unauthorized", "Authentication is required."),
+    };
+  }
+  return { ok: true, user: session.user };
+}
+
+export async function getUsersList(
+  request: Request,
+  env: Record<string, string | undefined> = process.env,
+): Promise<Response> {
+  const auth = await requireUser(request, env);
+  if (!auth.ok) return auth.response;
+
+  const url = new URL(request.url);
+  const cursor = url.searchParams.get("cursor") ?? undefined;
+  const limitParam = url.searchParams.get("limit");
+  const limit = limitParam !== null ? Number(limitParam) : undefined;
+
+  const listOptions: { cursor?: string; limit?: number } = {};
+  if (cursor !== undefined) listOptions.cursor = cursor;
+  if (limit !== undefined) listOptions.limit = limit;
+
+  const program = Effect.gen(function* () {
+    const config = yield* readConfig(env);
+    const db = yield* openDatabase(config);
+    return yield* listUsers(db, { role: auth.user.role }, listOptions);
+  }).pipe(Effect.scoped);
+
+  return runScoped(program, ({ items, nextCursor }) =>
+    json(
+      nextCursor
+        ? { items: items.map(serializeUser), nextCursor }
+        : { items: items.map(serializeUser) },
+    ),
+  );
+}
+
+export async function postUsersInvite(
+  request: Request,
+  env: Record<string, string | undefined> = process.env,
+): Promise<Response> {
+  if (!checkCsrf(request, env)) {
+    return errorResponse(403, "csrf_rejected", "Cross-site request rejected.");
+  }
+  const auth = await requireUser(request, env);
+  if (!auth.ok) return auth.response;
+  if (auth.user.role !== "admin") {
+    return errorResponse(403, "forbidden", "Admin access is required.");
+  }
+  const baseUrl = publicBaseUrl(request, env);
+  if (!baseUrl) {
+    return errorResponse(400, "invalid_origin", "Request host is not valid.");
+  }
+
+  const parsed = await readJson(request);
+  if (!parsed.ok) {
+    return errorResponse(400, "invalid_json", "Request body must be valid JSON.");
+  }
+  const body = inviteBody.safeParse(parsed.value);
+  if (!body.success) {
+    return errorResponse(400, "invalid_input", "The submitted values are not valid.");
+  }
+
+  const program = Effect.gen(function* () {
+    const config = yield* readConfig(env);
+    const db = yield* openDatabase(config);
+    return yield* inviteUser(db, { role: auth.user.role }, auth.user.id, {
+      email: body.data.email,
+      role: body.data.role,
+      baseUrl,
+    });
+  }).pipe(Effect.scoped);
+
+  return runScoped(program, ({ id }) => json({ id }, 201));
+}
+
+export async function patchUserStatus(
+  request: Request,
+  userId: string,
+  env: Record<string, string | undefined> = process.env,
+): Promise<Response> {
+  if (!checkCsrf(request, env)) {
+    return errorResponse(403, "csrf_rejected", "Cross-site request rejected.");
+  }
+  const auth = await requireUser(request, env);
+  if (!auth.ok) return auth.response;
+  if (auth.user.role !== "admin") {
+    return errorResponse(403, "forbidden", "Admin access is required.");
+  }
+
+  const parsed = await readJson(request);
+  if (!parsed.ok) {
+    return errorResponse(400, "invalid_json", "Request body must be valid JSON.");
+  }
+  const body = statusBody.safeParse(parsed.value);
+  if (!body.success) {
+    return errorResponse(400, "invalid_input", "The submitted values are not valid.", {
+      status: "invalid",
+    });
+  }
+
+  const program = Effect.gen(function* () {
+    const config = yield* readConfig(env);
+    const db = yield* openDatabase(config);
+    return yield* setUserStatus(db, { role: auth.user.role }, userId, body.data.status);
+  }).pipe(Effect.scoped);
+
+  return runScoped(program, (user) => json({ user: serializeUser(user) }));
+}
+
+export async function deleteUserHandler(
+  request: Request,
+  userId: string,
+  env: Record<string, string | undefined> = process.env,
+): Promise<Response> {
+  if (!checkCsrf(request, env)) {
+    return errorResponse(403, "csrf_rejected", "Cross-site request rejected.");
+  }
+  const auth = await requireUser(request, env);
+  if (!auth.ok) return auth.response;
+  if (auth.user.role !== "admin") {
+    return errorResponse(403, "forbidden", "Admin access is required.");
+  }
+
+  const program = Effect.gen(function* () {
+    const config = yield* readConfig(env);
+    const db = yield* openDatabase(config);
+    yield* deleteUser(db, { role: auth.user.role }, userId);
+  }).pipe(Effect.scoped);
+
+  return runScoped(
+    program,
+    () => new Response(null, { status: 204, headers: { "cache-control": "no-store" } }),
+  );
+}

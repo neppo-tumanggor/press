@@ -5,6 +5,10 @@ import { migrateSite, ROLES } from "@press/core";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { getMailSettings, getMailStatus, postTestEmail, putMailSettings } from "./mail-handlers.ts";
 
+const ADMIN = { role: "admin" as const };
+const GET_SETTINGS = new Request("http://localhost/_press/api/settings/email");
+const GET_STATUS = new Request("http://localhost/_press/api/settings/email/status");
+
 let dataDir = "";
 let env: Record<string, string | undefined> = {};
 
@@ -19,16 +23,35 @@ afterEach(async () => {
   if (dataDir) await rm(dataDir, { recursive: true, force: true });
 });
 
+test("unauthenticated requests return 401 and cross-origin mutations return 403 CSRF", async () => {
+  expect((await getMailSettings(GET_SETTINGS, env)).status).toBe(401);
+  expect((await getMailStatus(GET_STATUS, env)).status).toBe(401);
+
+  const crossOrigin = await putMailSettings(
+    new Request("http://localhost/_press/api/settings/email", {
+      method: "PUT",
+      headers: { "content-type": "application/json", origin: "https://evil.example" },
+      body: JSON.stringify({}),
+    }),
+    env,
+    ADMIN,
+  );
+  expect(crossOrigin.status).toBe(403);
+  expect(await crossOrigin.json()).toEqual({
+    error: { code: "csrf_rejected", message: "Cross-site request rejected." },
+  });
+});
+
 test("GET and PUT /_press/api/settings/email save settings and never return the password", async () => {
-  const empty = await getMailSettings(env);
+  const empty = await getMailSettings(GET_SETTINGS, env, ADMIN);
   expect(empty.status).toBe(200);
   expect(await empty.json()).toEqual({ settings: null });
 
-  const secret = "s3cr3t-mail-pass-value";
+  const secret = "mail-test-pass-alpha";
   const put = await putMailSettings(
     new Request("http://localhost/_press/api/settings/email", {
       method: "PUT",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", origin: "http://localhost" },
       body: JSON.stringify({
         host: "127.0.0.1",
         port: 2525,
@@ -40,6 +63,7 @@ test("GET and PUT /_press/api/settings/email save settings and never return the 
       }),
     }),
     env,
+    ADMIN,
   );
   expect(put.status).toBe(200);
   const putText = await put.text();
@@ -56,7 +80,7 @@ test("GET and PUT /_press/api/settings/email save settings and never return the 
     },
   });
 
-  const get = await getMailSettings(env);
+  const get = await getMailSettings(GET_SETTINGS, env, ADMIN);
   expect(get.status).toBe(200);
   const getText = await get.text();
   expect(getText).not.toContain(secret);
@@ -77,9 +101,11 @@ test("invalid settings, invalid JSON, and test email errors follow the API error
   const badJson = await putMailSettings(
     new Request("http://localhost/_press/api/settings/email", {
       method: "PUT",
+      headers: { origin: "http://localhost" },
       body: "{not-json",
     }),
     env,
+    ADMIN,
   );
   expect(badJson.status).toBe(400);
   expect(await badJson.json()).toEqual({
@@ -89,7 +115,7 @@ test("invalid settings, invalid JSON, and test email errors follow the API error
   const invalid = await putMailSettings(
     new Request("http://localhost/_press/api/settings/email", {
       method: "PUT",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", origin: "http://localhost" },
       body: JSON.stringify({
         host: "",
         port: 0,
@@ -98,6 +124,7 @@ test("invalid settings, invalid JSON, and test email errors follow the API error
       }),
     }),
     env,
+    ADMIN,
   );
   expect(invalid.status).toBe(400);
   const invalidBody = (await invalid.json()) as {
@@ -111,10 +138,11 @@ test("invalid settings, invalid JSON, and test email errors follow the API error
   const unconfigured = await postTestEmail(
     new Request("http://localhost/_press/api/settings/email/test", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", origin: "http://localhost" },
       body: JSON.stringify({ to: "admin@example.com" }),
     }),
     env,
+    ADMIN,
   );
   expect(unconfigured.status).toBe(409);
   expect(await unconfigured.json()).toEqual({
@@ -124,10 +152,11 @@ test("invalid settings, invalid JSON, and test email errors follow the API error
   const badAddress = await postTestEmail(
     new Request("http://localhost/_press/api/settings/email/test", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", origin: "http://localhost" },
       body: JSON.stringify({ to: "bad-address" }),
     }),
     env,
+    ADMIN,
   );
   expect(badAddress.status).toBe(400);
   expect(await badAddress.json()).toEqual({
@@ -140,14 +169,14 @@ test("invalid settings, invalid JSON, and test email errors follow the API error
 });
 
 test("POST /_press/api/settings/email/test queues a job after settings exist and status reads cleanly", async () => {
-  const statusBefore = await getMailStatus(env);
+  const statusBefore = await getMailStatus(GET_STATUS, env, ADMIN);
   expect(statusBefore.status).toBe(200);
   expect(await statusBefore.json()).toEqual({ status: null });
 
   const saved = await putMailSettings(
     new Request("http://localhost/_press/api/settings/email", {
       method: "PUT",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", origin: "http://localhost" },
       body: JSON.stringify({
         host: "127.0.0.1",
         port: 2525,
@@ -156,16 +185,18 @@ test("POST /_press/api/settings/email/test queues a job after settings exist and
       }),
     }),
     env,
+    ADMIN,
   );
   expect(saved.status).toBe(200);
 
   const queued = await postTestEmail(
     new Request("http://localhost/_press/api/settings/email/test", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", origin: "http://localhost" },
       body: JSON.stringify({ to: "admin@example.com" }),
     }),
     env,
+    ADMIN,
   );
   expect(queued.status).toBe(202);
   const body = (await queued.json()) as { jobId: string };
@@ -176,14 +207,14 @@ test("non-admin roles are rejected with 403 across all mail endpoints", async ()
   for (const role of ROLES) {
     if (role === "admin") continue;
     const actor = { role };
-    expect((await getMailSettings(env, actor)).status).toBe(403);
-    expect((await getMailStatus(env, actor)).status).toBe(403);
+    expect((await getMailSettings(GET_SETTINGS, env, actor)).status).toBe(403);
+    expect((await getMailStatus(GET_STATUS, env, actor)).status).toBe(403);
     expect(
       (
         await putMailSettings(
           new Request("http://localhost/_press/api/settings/email", {
             method: "PUT",
-            headers: { "content-type": "application/json" },
+            headers: { "content-type": "application/json", origin: "http://localhost" },
             body: JSON.stringify({
               host: "127.0.0.1",
               port: 2525,
@@ -201,7 +232,7 @@ test("non-admin roles are rejected with 403 across all mail endpoints", async ()
         await postTestEmail(
           new Request("http://localhost/_press/api/settings/email/test", {
             method: "POST",
-            headers: { "content-type": "application/json" },
+            headers: { "content-type": "application/json", origin: "http://localhost" },
             body: JSON.stringify({ to: "admin@example.com" }),
           }),
           env,

@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { signInAsAdmin } from "./auth-helper.ts";
 
 async function expectNoViolations(page: Page): Promise<void> {
   const results = await new AxeBuilder({ page })
@@ -23,6 +24,7 @@ test("the dashboard meets WCAG 2.2 AA in dark mode", async ({ page }) => {
 });
 
 test("email settings meets WCAG 2.2 AA in light mode", async ({ page }) => {
+  await signInAsAdmin(page);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/_press/settings/email");
   await expect(page.getByRole("button", { name: "Save settings" })).toBeVisible();
@@ -32,6 +34,7 @@ test("email settings meets WCAG 2.2 AA in light mode", async ({ page }) => {
 });
 
 test("email settings meets WCAG 2.2 AA in dark mode", async ({ page }) => {
+  await signInAsAdmin(page);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/_press/settings/email");
   await expect(page.getByRole("button", { name: "Save settings" })).toBeVisible();

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { signInAsAdmin } from "./auth-helper.ts";
 
 test("the dashboard shell can change language and appearance", async ({ page }) => {
   await page.goto("/_press");
@@ -31,6 +32,7 @@ test("a phone can open the dashboard menu", async ({ page }) => {
 test("email settings can be saved without exposing the password and queue a test email", async ({
   page,
 }) => {
+  await signInAsAdmin(page);
   await page.goto("/_press/settings/email");
   await expect(page.getByRole("heading", { level: 1, name: "Email settings" })).toBeVisible();
   await expect(page.getByText("No emails have been sent yet.")).toBeVisible();
