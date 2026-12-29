@@ -1,3 +1,5 @@
+export { login, logout, resolveSession } from "./app/auth.ts";
+export { confirmPasswordReset, requestPasswordReset } from "./app/password-reset.ts";
 export {
   ensureSetupCode,
   hasAnyUser,
