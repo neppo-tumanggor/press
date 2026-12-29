@@ -10,9 +10,7 @@ import {
 } from "@press/core";
 import { Effect } from "effect";
 import { z } from "zod";
-
-// Until SPEC-007 adds authentication, dashboard routes act as the local admin.
-const LOCAL_ADMIN: Actor = { role: "admin" };
+import { checkCsrf, lookupRequestSession } from "./session.ts";
 
 const HEADERS = {
   "content-type": "application/json; charset=utf-8",
@@ -48,6 +46,28 @@ async function readJson(request: Request): Promise<{ ok: true; value: unknown } 
   } catch {
     return { ok: false };
   }
+}
+
+async function resolveActor(
+  request: Request,
+  env: Record<string, string | undefined>,
+  actorOverride?: Actor,
+): Promise<{ ok: true; actor: Actor } | { ok: false; response: Response }> {
+  if (actorOverride) return { ok: true, actor: actorOverride };
+  const session = await lookupRequestSession(request, env);
+  if (!session.ok) {
+    return {
+      ok: false,
+      response: errorResponse(503, "unavailable", "Service is temporarily unavailable."),
+    };
+  }
+  if (!session.user) {
+    return {
+      ok: false,
+      response: errorResponse(401, "unauthorized", "Authentication is required."),
+    };
+  }
+  return { ok: true, actor: { role: session.user.role } };
 }
 
 function mapFailure(error: unknown): Response {
@@ -90,14 +110,18 @@ async function runScoped<A>(
   return mapFailure(error);
 }
 
-export function getMailSettings(
+export async function getMailSettings(
+  request: Request,
   env: Record<string, string | undefined> = process.env,
-  actor: Actor = LOCAL_ADMIN,
+  actorOverride?: Actor,
 ): Promise<Response> {
+  const auth = await resolveActor(request, env, actorOverride);
+  if (!auth.ok) return auth.response;
+
   const program = Effect.gen(function* () {
     const config = yield* readConfig(env);
     const db = yield* openDatabase(config);
-    return yield* readMailSettings(db, actor);
+    return yield* readMailSettings(db, auth.actor);
   }).pipe(Effect.scoped);
 
   return runScoped(program, (settings) => json({ settings: settings ?? null }));
@@ -106,9 +130,14 @@ export function getMailSettings(
 export async function putMailSettings(
   request: Request,
   env: Record<string, string | undefined> = process.env,
-  actor: Actor = LOCAL_ADMIN,
+  actorOverride?: Actor,
 ): Promise<Response> {
-  if (actor.role !== "admin") {
+  if (!checkCsrf(request, env)) {
+    return errorResponse(403, "csrf_rejected", "Cross-site request rejected.");
+  }
+  const auth = await resolveActor(request, env, actorOverride);
+  if (!auth.ok) return auth.response;
+  if (auth.actor.role !== "admin") {
     return errorResponse(403, "forbidden", "Admin access is required.");
   }
   const parsed = await readJson(request);
@@ -120,7 +149,7 @@ export async function putMailSettings(
     const config = yield* readConfig(env);
     const db = yield* openDatabase(config);
     const key = yield* loadSecret(config.dataDir, env);
-    return yield* saveMailSettings(db, actor, parsed.value, key);
+    return yield* saveMailSettings(db, auth.actor, parsed.value, key);
   }).pipe(Effect.scoped);
 
   return runScoped(program, (settings) => json({ settings }));
@@ -129,9 +158,14 @@ export async function putMailSettings(
 export async function postTestEmail(
   request: Request,
   env: Record<string, string | undefined> = process.env,
-  actor: Actor = LOCAL_ADMIN,
+  actorOverride?: Actor,
 ): Promise<Response> {
-  if (actor.role !== "admin") {
+  if (!checkCsrf(request, env)) {
+    return errorResponse(403, "csrf_rejected", "Cross-site request rejected.");
+  }
+  const auth = await resolveActor(request, env, actorOverride);
+  if (!auth.ok) return auth.response;
+  if (auth.actor.role !== "admin") {
     return errorResponse(403, "forbidden", "Admin access is required.");
   }
   const parsed = await readJson(request);
@@ -146,20 +180,24 @@ export async function postTestEmail(
   const program = Effect.gen(function* () {
     const config = yield* readConfig(env);
     const db = yield* openDatabase(config);
-    return yield* sendTestEmail(db, actor, body.data.to);
+    return yield* sendTestEmail(db, auth.actor, body.data.to);
   }).pipe(Effect.scoped);
 
   return runScoped(program, (jobId) => json({ jobId }, 202));
 }
 
-export function getMailStatus(
+export async function getMailStatus(
+  request: Request,
   env: Record<string, string | undefined> = process.env,
-  actor: Actor = LOCAL_ADMIN,
+  actorOverride?: Actor,
 ): Promise<Response> {
+  const auth = await resolveActor(request, env, actorOverride);
+  if (!auth.ok) return auth.response;
+
   const program = Effect.gen(function* () {
     const config = yield* readConfig(env);
     const db = yield* openDatabase(config);
-    return yield* readMailStatus(db, actor);
+    return yield* readMailStatus(db, auth.actor);
   }).pipe(Effect.scoped);
 
   return runScoped(program, (status) =>
