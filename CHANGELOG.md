@@ -14,6 +14,8 @@ All notable changes to Press are recorded here. The format follows [Keep a Chang
 - Press can run more than one site process when `PRESS_WEB_PROCESSES` is set. A site or background process that stops is started again. Stopping Press runs shutdown hooks and returns unfinished jobs to the queue.
 - One command starts Press: it locks the data folder, applies migrations, and runs the site and the background worker as separate processes. A health check reports when the site can read the database.
 - Background jobs are stored in the site database with the change that queued them, and are retried when they fail. Outbox events are delivered to a handler and are not delivered again once they succeed.
+- Press stores its data in SQLite by default, or in PostgreSQL 15 or newer when `PRESS_DATABASE_URL` is set. Tables, queries, transactions, and migrations work the same on both.
+- Automatic checks run on every pull request and on `main`: formatting and linting, type checks, import boundaries, migrations, translations, tests on SQLite and PostgreSQL, the production build, end-to-end and accessibility tests, secret scanning, a known-vulnerability audit, and licence checks. Static checks and tests also run locally with `bun run check` and `bun run test`.
 - Project rules for people and AI coding tools, with settings for Claude Code, OpenCode, and Codex.
 - MIT license in English, with an Indonesian translation.
 - README that explains what Press is and its current stage.
