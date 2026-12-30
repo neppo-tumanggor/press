@@ -2,7 +2,7 @@
 
 Press is an open source CMS you host yourself. Design pages in a visual editor, publish content, and extend your site with plugins and themes, all on one small server.
 
-> **Status: planning.** Press is at an early stage and not ready to use. There is nothing to install yet.
+> **Status: early development.** Press is not ready to use yet, and there is nothing to install. The foundation is in place: the database, accounts and sign-in, email delivery, background jobs, and the dashboard. The visual editor, content, and themes are still to be built.
 
 ## What we are building
 - A visual editor where the page looks the same as the published site
