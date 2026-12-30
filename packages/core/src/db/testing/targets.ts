@@ -51,7 +51,20 @@ async function sqliteTarget(): Promise<Target> {
       connection.close();
       return found;
     },
-    remove: () => rm(dataDir, { recursive: true, force: true }),
+    async remove() {
+      // Windows can keep SQLite file locks briefly after the connection closes.
+      for (let attempt = 0; ; attempt++) {
+        Bun.gc(true);
+        try {
+          await rm(dataDir, { recursive: true, force: true });
+          return;
+        } catch (error) {
+          const code = (error as { code?: string }).code;
+          if (code !== "EBUSY" || attempt >= 20) throw error;
+          await Bun.sleep(25);
+        }
+      }
+    },
   };
 }
 

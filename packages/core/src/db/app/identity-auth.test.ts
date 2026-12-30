@@ -71,16 +71,17 @@ describe.each(TARGETS)("identity auth, rate limit, and password reset on $name",
 
         // Session resolves immediately and extends when past half lifetime.
         const resolved = yield* resolveSession(db, signedIn.sessionToken, start);
-        expect(resolved?.id).toBe(signedIn.user.id);
+        expect(resolved?.user.id).toBe(signedIn.user.id);
+        expect(resolved?.actor.permissions).toContain("users.manage");
 
         const day5 = new Date(start.getTime() + SESSION_TTL_MS * 0.7);
         const extended = yield* resolveSession(db, signedIn.sessionToken, day5);
-        expect(extended?.id).toBe(signedIn.user.id);
+        expect(extended?.user.id).toBe(signedIn.user.id);
 
         // After original 7-day mark, sliding session is still valid.
         const day8 = new Date(start.getTime() + SESSION_TTL_MS + 60_000);
         const stillValid = yield* resolveSession(db, signedIn.sessionToken, day8);
-        expect(stillValid?.id).toBe(signedIn.user.id);
+        expect(stillValid?.user.id).toBe(signedIn.user.id);
 
         // Logout revokes the session immediately.
         yield* logout(db, signedIn.sessionToken);

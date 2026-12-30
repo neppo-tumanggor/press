@@ -11,6 +11,7 @@ import {
   sessions as sqliteSessions,
   users as sqliteUsers,
 } from "../data/tables.sqlite.ts";
+import { type Actor, filterPermissions, PERMISSION_KEYS } from "../domain/access.ts";
 import { InvalidCredentials, RateLimited } from "../domain/errors.ts";
 import {
   LOGIN_WINDOW_MS,
@@ -21,6 +22,7 @@ import {
 } from "../domain/user.ts";
 import { USER_LOGGED_IN } from "../events.ts";
 import { generateToken, hashToken, hashUserPassword, verifyUserPassword } from "./crypto.ts";
+import { identityTables } from "./identity-tables.ts";
 import { toUserView } from "./setup.ts";
 
 let dummyHashPromise: Promise<string> | undefined;
@@ -155,17 +157,23 @@ export function login(
   });
 }
 
-/** Resolves a session token to an active user, extending the session if past half its lifetime. */
+export interface SessionView {
+  user: UserView;
+  actor: Actor;
+}
+
+/** Resolves a session token to an active user and their current role permissions. */
 export function resolveSession(
   db: Database,
   sessionToken: string,
   now: Date = new Date(),
-): Effect.Effect<UserView | undefined, DatabaseError> {
+): Effect.Effect<SessionView | undefined, DatabaseError> {
   return Effect.gen(function* () {
     if (!sessionToken) return undefined;
     const tokenHash = hashToken(sessionToken);
-    const sessionTable = tables(db.dialect).sessions;
-    const userTable = tables(db.dialect).users;
+    const identity = identityTables(db.dialect);
+    const sessionTable = identity.sessions;
+    const userTable = identity.users;
 
     const sessionRows = yield* db.read((q) =>
       q.select().from(sessionTable).where(eq(sessionTable.tokenHash, tokenHash)).limit(1),
@@ -195,7 +203,34 @@ export function resolveSession(
       );
     }
 
-    return toUserView(userRow);
+    const roleRows = yield* db.read((q) =>
+      q
+        .select({ id: identity.roles.id })
+        .from(identity.roles)
+        .where(eq(identity.roles.key, userRow.role))
+        .limit(1),
+    );
+    const role = roleRows[0];
+    let permissions: string[] = [];
+    if (role) {
+      const permissionRows = yield* db.read((q) =>
+        q
+          .select({ permission: identity.rolePermissions.permission })
+          .from(identity.rolePermissions)
+          .where(eq(identity.rolePermissions.roleId, role.id))
+          .limit(PERMISSION_KEYS.length),
+      );
+      permissions = permissionRows.map((row) => row.permission);
+    }
+
+    return {
+      user: toUserView(userRow),
+      actor: {
+        userId: userRow.id,
+        role: userRow.role,
+        permissions: filterPermissions(permissions),
+      },
+    };
   });
 }
 

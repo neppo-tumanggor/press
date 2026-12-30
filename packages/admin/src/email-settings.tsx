@@ -367,9 +367,11 @@ function EmailSettingsContent({ locale }: { locale: Locale }) {
 export function EmailSettingsPage({
   locale = "en",
   theme = "system",
+  permissions,
 }: {
   locale?: Locale;
   theme?: Theme;
+  permissions?: readonly string[];
 }) {
   const [queryClient] = useState(
     () =>
@@ -388,6 +390,7 @@ export function EmailSettingsPage({
         locale={locale}
         theme={theme}
         currentPath="/_press/settings/email"
+        permissions={permissions}
         title={(activeLocale) => m.email_settings_title({}, { locale: activeLocale })}
       >
         {(activeLocale) => <EmailSettingsContent locale={activeLocale} />}

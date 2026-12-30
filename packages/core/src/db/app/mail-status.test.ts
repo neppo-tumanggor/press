@@ -1,14 +1,13 @@
 import { Cause, Duration, Effect, Exit } from "effect";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { type Actor, BUILT_IN_ROLE_PERMISSIONS, ROLES } from "../../identity/index.ts";
 import {
-  type Actor,
   listJobs,
   loadSecret,
   MAIL_JOB,
   MAX_ATTEMPTS,
   processOnce,
   RetryableJobFailure,
-  ROLES,
   readMailStatus,
   registerJob,
   registerMailHandler,
@@ -22,7 +21,15 @@ import { TARGETS, type Target, withDatabase } from "../testing/targets.ts";
 import type { Database } from "./database.ts";
 
 const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const admin: Actor = { role: "admin" };
+const admin: Actor = { userId: null, role: "admin", permissions: BUILT_IN_ROLE_PERMISSIONS.admin };
+const actorFor = (role: string): Actor => ({
+  userId: null,
+  role,
+  permissions:
+    role in BUILT_IN_ROLE_PERMISSIONS
+      ? BUILT_IN_ROLE_PERMISSIONS[role as keyof typeof BUILT_IN_ROLE_PERMISSIONS]
+      : [],
+});
 const password = "mail-secret-value";
 const testBody = "This is a test email from Press. If you received it, mail settings work.";
 const settingsFor = (port: number) => ({
@@ -73,11 +80,12 @@ describe.each(TARGETS)("mail status on $name", ({ create }) => {
         expect(sent).toMatchObject({ outcome: "sent", errorCode: null });
         expect(sent?.updatedAt).toBeInstanceOf(Date);
         for (const role of ROLES.filter((role) => role !== "admin")) {
+          const actor = actorFor(role);
           const before = yield* listJobs(db);
-          expect(tag(yield* sendTestEmail(db, { role }, "a@example.test").pipe(Effect.exit))).toBe(
+          expect(tag(yield* sendTestEmail(db, actor, "a@example.test").pipe(Effect.exit))).toBe(
             "Forbidden",
           );
-          expect(tag(yield* readMailStatus(db, { role }).pipe(Effect.exit))).toBe("Forbidden");
+          expect(tag(yield* readMailStatus(db, actor).pipe(Effect.exit))).toBe("Forbidden");
           expect(yield* listJobs(db)).toEqual(before);
         }
       }),

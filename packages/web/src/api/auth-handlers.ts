@@ -1,17 +1,24 @@
 import {
+  type Actor,
   acceptInvitation,
   confirmPasswordReset,
+  createRole,
+  deleteRole,
   deleteUser,
   inviteUser,
+  listRoles,
   listUsers,
   login,
   logout,
   openDatabase,
+  type RoleView,
   readConfig,
   requestPasswordReset,
+  setUserRole,
   setUserStatus,
   setupFirstAdmin,
   type UserView,
+  updateRole,
 } from "@press/core";
 import { Effect } from "effect";
 import { z } from "zod";
@@ -33,6 +40,24 @@ const HEADERS = {
 const resetRequestBody = z.strictObject({ email: z.string() });
 const inviteBody = z.strictObject({ email: z.string(), role: z.string() });
 const statusBody = z.strictObject({ status: z.string() });
+const userRoleBody = z.strictObject({ role: z.string() });
+const roleBody = z.strictObject({
+  name: z.string(),
+  description: z.string().optional(),
+  permissions: z.array(z.string()),
+});
+const rolePatchBody = z
+  .strictObject({
+    name: z.string().optional(),
+    description: z.string().optional(),
+    permissions: z.array(z.string()).optional(),
+  })
+  .refine(
+    (value) =>
+      value.name !== undefined ||
+      value.description !== undefined ||
+      value.permissions !== undefined,
+  );
 
 function json(body: unknown, status = 200, extraHeaders?: Record<string, string>): Response {
   return new Response(JSON.stringify(body), {
@@ -68,6 +93,19 @@ function serializeUser(user: UserView) {
   };
 }
 
+function serializeRole(role: RoleView) {
+  return {
+    id: role.id,
+    key: role.key,
+    name: role.name,
+    ...(role.description === undefined ? {} : { description: role.description }),
+    builtIn: role.builtIn,
+    permissions: role.permissions,
+    createdAt: role.createdAt.toISOString(),
+    updatedAt: role.updatedAt.toISOString(),
+  };
+}
+
 async function readJson(request: Request): Promise<{ ok: true; value: unknown } | { ok: false }> {
   try {
     return { ok: true, value: await request.json() };
@@ -79,7 +117,9 @@ async function readJson(request: Request): Promise<{ ok: true; value: unknown } 
 function mapIdentityError(error: unknown): Response {
   if (error && typeof error === "object" && "_tag" in error) {
     const tag = (error as { _tag: unknown })._tag;
-    if (tag === "Forbidden") return errorResponse(403, "forbidden", "Admin access is required.");
+    if (tag === "Forbidden") {
+      return errorResponse(403, "forbidden", "You do not have permission for this action.");
+    }
     if (tag === "InvalidSetupCode") {
       return errorResponse(400, "invalid_setup_code", "The setup code is not valid.");
     }
@@ -119,6 +159,22 @@ function mapIdentityError(error: unknown): Response {
     if (tag === "UserNotFound") {
       return errorResponse(404, "user_not_found", "The user was not found.");
     }
+    if (tag === "RoleNotFound") {
+      return errorResponse(404, "role_not_found", "The role was not found.");
+    }
+    if (tag === "RoleNameTaken") {
+      return errorResponse(409, "role_name_taken", "A role with this name already exists.");
+    }
+    if (tag === "RoleInUse") {
+      return errorResponse(409, "role_in_use", "The role is still in use.");
+    }
+    if (tag === "BuiltInRoleImmutable") {
+      return errorResponse(
+        409,
+        "built_in_role_immutable",
+        "Built-in roles cannot be changed or deleted.",
+      );
+    }
   }
   return errorResponse(503, "unavailable", "Service is temporarily unavailable.");
 }
@@ -145,6 +201,7 @@ export async function getAuthSession(
   return json({
     initialized: session.initialized,
     user: session.user ? serializeUser(session.user) : null,
+    permissions: session.actor?.permissions ?? [],
   });
 }
 
@@ -309,7 +366,7 @@ export async function postInviteAccept(
 async function requireUser(
   request: Request,
   env: Record<string, string | undefined>,
-): Promise<{ ok: true; user: UserView } | { ok: false; response: Response }> {
+): Promise<{ ok: true; user: UserView; actor: Actor } | { ok: false; response: Response }> {
   const session = await lookupRequestSession(request, env);
   if (!session.ok) {
     return {
@@ -317,13 +374,13 @@ async function requireUser(
       response: errorResponse(503, "unavailable", "Service is temporarily unavailable."),
     };
   }
-  if (!session.user) {
+  if (!session.user || !session.actor) {
     return {
       ok: false,
       response: errorResponse(401, "unauthorized", "Authentication is required."),
     };
   }
-  return { ok: true, user: session.user };
+  return { ok: true, user: session.user, actor: session.actor };
 }
 
 export async function getUsersList(
@@ -345,7 +402,7 @@ export async function getUsersList(
   const program = Effect.gen(function* () {
     const config = yield* readConfig(env);
     const db = yield* openDatabase(config);
-    return yield* listUsers(db, { role: auth.user.role }, listOptions);
+    return yield* listUsers(db, auth.actor, listOptions);
   }).pipe(Effect.scoped);
 
   return runScoped(program, ({ items, nextCursor }) =>
@@ -366,9 +423,6 @@ export async function postUsersInvite(
   }
   const auth = await requireUser(request, env);
   if (!auth.ok) return auth.response;
-  if (auth.user.role !== "admin") {
-    return errorResponse(403, "forbidden", "Admin access is required.");
-  }
   const baseUrl = publicBaseUrl(request, env);
   if (!baseUrl) {
     return errorResponse(400, "invalid_origin", "Request host is not valid.");
@@ -386,7 +440,7 @@ export async function postUsersInvite(
   const program = Effect.gen(function* () {
     const config = yield* readConfig(env);
     const db = yield* openDatabase(config);
-    return yield* inviteUser(db, { role: auth.user.role }, auth.user.id, {
+    return yield* inviteUser(db, auth.actor, auth.user.id, {
       email: body.data.email,
       role: body.data.role,
       baseUrl,
@@ -406,9 +460,6 @@ export async function patchUserStatus(
   }
   const auth = await requireUser(request, env);
   if (!auth.ok) return auth.response;
-  if (auth.user.role !== "admin") {
-    return errorResponse(403, "forbidden", "Admin access is required.");
-  }
 
   const parsed = await readJson(request);
   if (!parsed.ok) {
@@ -424,7 +475,7 @@ export async function patchUserStatus(
   const program = Effect.gen(function* () {
     const config = yield* readConfig(env);
     const db = yield* openDatabase(config);
-    return yield* setUserStatus(db, { role: auth.user.role }, userId, body.data.status);
+    return yield* setUserStatus(db, auth.actor, userId, body.data.status);
   }).pipe(Effect.scoped);
 
   return runScoped(program, (user) => json({ user: serializeUser(user) }));
@@ -440,16 +491,140 @@ export async function deleteUserHandler(
   }
   const auth = await requireUser(request, env);
   if (!auth.ok) return auth.response;
-  if (auth.user.role !== "admin") {
-    return errorResponse(403, "forbidden", "Admin access is required.");
-  }
 
   const program = Effect.gen(function* () {
     const config = yield* readConfig(env);
     const db = yield* openDatabase(config);
-    yield* deleteUser(db, { role: auth.user.role }, userId);
+    yield* deleteUser(db, auth.actor, userId);
   }).pipe(Effect.scoped);
 
+  return runScoped(
+    program,
+    () => new Response(null, { status: 204, headers: { "cache-control": "no-store" } }),
+  );
+}
+
+export async function patchUserRole(
+  request: Request,
+  userId: string,
+  env: Record<string, string | undefined> = process.env,
+): Promise<Response> {
+  if (!checkCsrf(request, env)) {
+    return errorResponse(403, "csrf_rejected", "Cross-site request rejected.");
+  }
+  const auth = await requireUser(request, env);
+  if (!auth.ok) return auth.response;
+  const parsed = await readJson(request);
+  if (!parsed.ok) {
+    return errorResponse(400, "invalid_json", "Request body must be valid JSON.");
+  }
+  const body = userRoleBody.safeParse(parsed.value);
+  if (!body.success) {
+    return errorResponse(400, "invalid_input", "The submitted values are not valid.", {
+      role: "invalid",
+    });
+  }
+  const program = Effect.gen(function* () {
+    const config = yield* readConfig(env);
+    const db = yield* openDatabase(config);
+    return yield* setUserRole(db, auth.actor, userId, body.data.role);
+  }).pipe(Effect.scoped);
+  return runScoped(program, (user) => json({ user: serializeUser(user) }));
+}
+
+export async function getRolesList(
+  request: Request,
+  env: Record<string, string | undefined> = process.env,
+): Promise<Response> {
+  const auth = await requireUser(request, env);
+  if (!auth.ok) return auth.response;
+  const url = new URL(request.url);
+  const cursor = url.searchParams.get("cursor") ?? undefined;
+  const limitParam = url.searchParams.get("limit");
+  const limit = limitParam !== null ? Number(limitParam) : undefined;
+  const options: { cursor?: string; limit?: number } = {};
+  if (cursor !== undefined) options.cursor = cursor;
+  if (limit !== undefined) options.limit = limit;
+  const program = Effect.gen(function* () {
+    const config = yield* readConfig(env);
+    const db = yield* openDatabase(config);
+    return yield* listRoles(db, auth.actor, options);
+  }).pipe(Effect.scoped);
+  return runScoped(program, ({ items, nextCursor }) =>
+    json(
+      nextCursor
+        ? { items: items.map(serializeRole), nextCursor }
+        : { items: items.map(serializeRole) },
+    ),
+  );
+}
+
+export async function postRole(
+  request: Request,
+  env: Record<string, string | undefined> = process.env,
+): Promise<Response> {
+  if (!checkCsrf(request, env)) {
+    return errorResponse(403, "csrf_rejected", "Cross-site request rejected.");
+  }
+  const auth = await requireUser(request, env);
+  if (!auth.ok) return auth.response;
+  const parsed = await readJson(request);
+  if (!parsed.ok) {
+    return errorResponse(400, "invalid_json", "Request body must be valid JSON.");
+  }
+  const body = roleBody.safeParse(parsed.value);
+  if (!body.success) {
+    return errorResponse(400, "invalid_input", "The submitted values are not valid.");
+  }
+  const program = Effect.gen(function* () {
+    const config = yield* readConfig(env);
+    const db = yield* openDatabase(config);
+    return yield* createRole(db, auth.actor, body.data);
+  }).pipe(Effect.scoped);
+  return runScoped(program, (role) => json({ role: serializeRole(role) }, 201));
+}
+
+export async function patchRole(
+  request: Request,
+  roleId: string,
+  env: Record<string, string | undefined> = process.env,
+): Promise<Response> {
+  if (!checkCsrf(request, env)) {
+    return errorResponse(403, "csrf_rejected", "Cross-site request rejected.");
+  }
+  const auth = await requireUser(request, env);
+  if (!auth.ok) return auth.response;
+  const parsed = await readJson(request);
+  if (!parsed.ok) {
+    return errorResponse(400, "invalid_json", "Request body must be valid JSON.");
+  }
+  const body = rolePatchBody.safeParse(parsed.value);
+  if (!body.success) {
+    return errorResponse(400, "invalid_input", "The submitted values are not valid.");
+  }
+  const program = Effect.gen(function* () {
+    const config = yield* readConfig(env);
+    const db = yield* openDatabase(config);
+    return yield* updateRole(db, auth.actor, roleId, body.data);
+  }).pipe(Effect.scoped);
+  return runScoped(program, (role) => json({ role: serializeRole(role) }));
+}
+
+export async function deleteRoleHandler(
+  request: Request,
+  roleId: string,
+  env: Record<string, string | undefined> = process.env,
+): Promise<Response> {
+  if (!checkCsrf(request, env)) {
+    return errorResponse(403, "csrf_rejected", "Cross-site request rejected.");
+  }
+  const auth = await requireUser(request, env);
+  if (!auth.ok) return auth.response;
+  const program = Effect.gen(function* () {
+    const config = yield* readConfig(env);
+    const db = yield* openDatabase(config);
+    yield* deleteRole(db, auth.actor, roleId);
+  }).pipe(Effect.scoped);
   return runScoped(
     program,
     () => new Response(null, { status: 204, headers: { "cache-control": "no-store" } }),

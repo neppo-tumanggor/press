@@ -1,10 +1,10 @@
 import { eq, inArray } from "drizzle-orm";
 import { Effect } from "effect";
 import { type Database, type DatabaseError, defineTables, type Queries } from "../../db/index.ts";
+import { type Actor, authorize, type Forbidden } from "../../identity/index.ts";
 import { settings as inPostgres } from "../data/tables.pg.ts";
 import { settings as inSqlite } from "../data/tables.sqlite.ts";
-import { type Actor, isAdmin } from "../domain/actor.ts";
-import { Forbidden, InvalidMailSettings, SecretUnavailable } from "../domain/errors.ts";
+import { InvalidMailSettings, SecretUnavailable } from "../domain/errors.ts";
 import {
   MAIL_ENCRYPTIONS,
   MAIL_KEYS,
@@ -20,10 +20,6 @@ const tables = defineTables({
 });
 
 const KEYS = Object.values(MAIL_KEYS);
-
-function refuse(actor: Actor): Effect.Effect<void, Forbidden> {
-  return isAdmin(actor) ? Effect.void : Effect.fail(new Forbidden());
-}
 
 async function readMap(q: Queries, dialect: Database["dialect"]): Promise<Map<string, string>> {
   const table = tables(dialect).settings;
@@ -79,7 +75,7 @@ export function saveMailSettings(
   key: Buffer,
 ): Effect.Effect<MailSettingsView, Forbidden | InvalidMailSettings | DatabaseError> {
   return Effect.gen(function* () {
-    yield* refuse(actor);
+    yield* authorize(actor, "site.manage");
     const parsed = mailSettingsInput.safeParse(input);
     if (!parsed.success) {
       const fields = parsed.error.issues.map((issue) => issue.path.join(".") || "form");
@@ -117,10 +113,17 @@ export function readMailSettings(
   actor: Actor,
 ): Effect.Effect<MailSettingsView | undefined, Forbidden | DatabaseError> {
   return Effect.gen(function* () {
-    yield* refuse(actor);
+    yield* authorize(actor, "site.manage");
     const stored = yield* db.read((q) => readMap(q, db.dialect));
     return viewOf(stored);
   });
+}
+
+/** True when complete mail settings exist. Callers must authorize their own action first. */
+export function isMailConfigured(db: Database): Effect.Effect<boolean, DatabaseError> {
+  return db
+    .read((q) => readMap(q, db.dialect))
+    .pipe(Effect.map((stored) => viewOf(stored) !== undefined));
 }
 
 /** Opens the stored password for the background sender. Never returned to the dashboard. */

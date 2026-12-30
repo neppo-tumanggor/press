@@ -12,7 +12,7 @@ import {
   themeCookie,
   writeBrowserCookie,
 } from "@press/ui";
-import { LayoutDashboard, LogOut, Mail, Menu, Users } from "lucide-react";
+import { LayoutDashboard, LogOut, Mail, Menu, Shield, Users } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { requestJson } from "./api-client.ts";
 import styles from "./dashboard.module.css";
@@ -27,17 +27,21 @@ function BrokenPanel(): never {
   throw new Error("panel failed");
 }
 
+export const DEFAULT_PERMISSIONS = ["users.manage", "site.manage"];
+
 export function DashboardShell({
   locale: initialLocale = "en",
   theme: initialTheme = "system",
   title,
   currentPath = "/_press",
+  permissions = DEFAULT_PERMISSIONS,
   children,
 }: {
   locale?: Locale;
   theme?: Theme;
   title: (locale: Locale) => string;
-  currentPath?: "/_press" | "/_press/settings/email" | "/_press/users";
+  currentPath?: "/_press" | "/_press/settings/email" | "/_press/users" | "/_press/roles";
+  permissions?: readonly string[];
   children: (locale: Locale) => ReactNode;
 }) {
   const [locale, setLocale] = useState<Locale>(initialLocale);
@@ -89,22 +93,36 @@ export function DashboardShell({
             <LayoutDashboard size={20} aria-hidden="true" />
             <span className={styles.label}>{m.nav_dashboard({}, { locale })}</span>
           </a>
-          <a
-            className={styles.link}
-            href="/_press/users"
-            aria-current={currentPath === "/_press/users" ? "page" : undefined}
-          >
-            <Users size={20} aria-hidden="true" />
-            <span className={styles.label}>{m.nav_users({}, { locale })}</span>
-          </a>
-          <a
-            className={styles.link}
-            href="/_press/settings/email"
-            aria-current={currentPath === "/_press/settings/email" ? "page" : undefined}
-          >
-            <Mail size={20} aria-hidden="true" />
-            <span className={styles.label}>{m.nav_email_settings({}, { locale })}</span>
-          </a>
+          {permissions.includes("users.manage") ? (
+            <>
+              <a
+                className={styles.link}
+                href="/_press/users"
+                aria-current={currentPath === "/_press/users" ? "page" : undefined}
+              >
+                <Users size={20} aria-hidden="true" />
+                <span className={styles.label}>{m.nav_users({}, { locale })}</span>
+              </a>
+              <a
+                className={styles.link}
+                href="/_press/roles"
+                aria-current={currentPath === "/_press/roles" ? "page" : undefined}
+              >
+                <Shield size={20} aria-hidden="true" />
+                <span className={styles.label}>{m.nav_roles({}, { locale })}</span>
+              </a>
+            </>
+          ) : null}
+          {permissions.includes("site.manage") ? (
+            <a
+              className={styles.link}
+              href="/_press/settings/email"
+              aria-current={currentPath === "/_press/settings/email" ? "page" : undefined}
+            >
+              <Mail size={20} aria-hidden="true" />
+              <span className={styles.label}>{m.nav_email_settings({}, { locale })}</span>
+            </a>
+          ) : null}
         </div>
       </nav>
       <main id="press-main" className={styles.main}>
@@ -146,16 +164,19 @@ export function Dashboard({
   locale = "en",
   theme = "system",
   failActivity = false,
+  permissions = DEFAULT_PERMISSIONS,
 }: {
   locale?: Locale;
   theme?: Theme;
   failActivity?: boolean;
+  permissions?: readonly string[];
 }) {
   return (
     <DashboardShell
       locale={locale}
       theme={theme}
       currentPath="/_press"
+      permissions={permissions}
       title={(activeLocale) => m.dashboard_title({}, { locale: activeLocale })}
     >
       {(activeLocale) => (

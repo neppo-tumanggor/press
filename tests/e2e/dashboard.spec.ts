@@ -72,3 +72,17 @@ test("unauthenticated dashboard redirects to login, sign-out revokes access, and
   await page.goto("/_press");
   await expect(page).toHaveURL(/\/_press\/login$/);
 });
+
+test("admin can create a custom role and see it in the invite choices", async ({ page }) => {
+  await signInAsAdmin(page);
+  await page.goto("/_press/roles");
+  await expect(page.getByRole("heading", { level: 1, name: "Roles" })).toBeVisible();
+  await page.getByLabel("Role name").fill("Reviewer");
+  await page.getByRole("checkbox", { name: "Write own content" }).check();
+  await page.getByRole("button", { name: "Create role" }).click();
+  await expect(page.getByText("Role saved.")).toBeVisible();
+  await expect(page.getByText("Reviewer")).toBeVisible();
+
+  await page.goto("/_press/users");
+  await expect(page.getByLabel("Role").locator("option", { hasText: "Reviewer" })).toHaveCount(1);
+});

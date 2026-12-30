@@ -1,4 +1,6 @@
 import {
+  type Actor,
+  authorize,
   hasAnyUser,
   openDatabase,
   readConfig,
@@ -6,13 +8,19 @@ import {
   SESSION_TTL_MS,
   type UserView,
 } from "@press/core";
+import { m, readCookie, resolveLocale, SITE_LOCALE } from "@press/ui";
 import { Effect } from "effect";
 
 export const SESSION_COOKIE = "press_session";
 const MAX_AGE_SECONDS = Math.floor(SESSION_TTL_MS / 1000);
 
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
-const PROTECTED_PAGES = new Set(["/_press", "/_press/settings/email", "/_press/users"]);
+const PROTECTED_PAGES = new Set([
+  "/_press",
+  "/_press/settings/email",
+  "/_press/users",
+  "/_press/roles",
+]);
 
 function trustProxy(env: Record<string, string | undefined>): boolean {
   return env.PRESS_TRUST_PROXY === "1";
@@ -169,7 +177,8 @@ export function checkCsrf(
 }
 
 export type SessionLookup =
-  { ok: true; initialized: boolean; user: UserView | undefined } | { ok: false };
+  | { ok: true; initialized: boolean; user: UserView | undefined; actor: Actor | undefined }
+  | { ok: false };
 
 export async function lookupRequestSession(
   request: Request,
@@ -180,14 +189,45 @@ export async function lookupRequestSession(
     const config = yield* readConfig(env);
     const db = yield* openDatabase(config);
     const initialized = yield* hasAnyUser(db);
-    if (!initialized || !token) return { initialized, user: undefined };
-    const user = yield* resolveSession(db, token);
-    return { initialized, user };
+    if (!initialized || !token) {
+      return { initialized, user: undefined, actor: undefined };
+    }
+    const session = yield* resolveSession(db, token);
+    return { initialized, user: session?.user, actor: session?.actor };
   }).pipe(Effect.scoped);
 
   const exit = await Effect.runPromiseExit(program);
   if (exit._tag !== "Success") return { ok: false };
-  return { ok: true, initialized: exit.value.initialized, user: exit.value.user };
+  return {
+    ok: true,
+    initialized: exit.value.initialized,
+    user: exit.value.user,
+    actor: exit.value.actor,
+  };
+}
+
+async function can(actor: Actor, action: string): Promise<boolean> {
+  const exit = await Effect.runPromiseExit(authorize(actor, action));
+  return exit._tag === "Success";
+}
+
+function forbiddenPage(request: Request): Response {
+  const cookie = request.headers.get("cookie") ?? undefined;
+  const userLocale = readCookie(cookie, "press_locale");
+  const locale = resolveLocale(
+    userLocale === undefined ? { site: SITE_LOCALE } : { user: userLocale, site: SITE_LOCALE },
+  );
+  const title = m.forbidden_title({}, { locale });
+  const body = m.forbidden_body({}, { locale });
+  return new Response(
+    `<!doctype html><html lang="${locale}"><head><meta charset="utf-8" />` +
+      `<title>${title}</title></head><body><main><h1>${title}</h1><p>${body}</p>` +
+      `<p><a href="/_press">${m.nav_dashboard({}, { locale })}</a></p></main></body></html>`,
+    {
+      status: 403,
+      headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
+    },
+  );
 }
 
 function redirectTo(path: string): Response {
@@ -239,8 +279,17 @@ export async function resolveDashboardRedirect(
     }
     return undefined;
   }
-  if (!session.user) {
+  if (!session.user || !session.actor) {
     return redirectTo("/_press/login");
+  }
+  if (
+    (normalized === "/_press/users" || normalized === "/_press/roles") &&
+    !(await can(session.actor, "users.manage"))
+  ) {
+    return forbiddenPage(request);
+  }
+  if (normalized === "/_press/settings/email" && !(await can(session.actor, "site.manage"))) {
+    return forbiddenPage(request);
   }
   return undefined;
 }

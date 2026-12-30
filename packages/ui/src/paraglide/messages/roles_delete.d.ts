@@ -1,0 +1,9 @@
+/**
+* | output |
+* | --- |
+* | "Delete" |
+*
+*/
+export const roles_delete: ((inputs?: Roles_DeleteInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & import("../runtime.js").MessageMetadata<Roles_DeleteInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+export type LocalizedString = import("../runtime.js").LocalizedString;
+export type Roles_DeleteInputs = {};

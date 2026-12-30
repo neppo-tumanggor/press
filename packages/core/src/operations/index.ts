@@ -8,7 +8,11 @@ export {
   registerMailHandler,
   sendTestEmail,
 } from "./app/mail-send.ts";
-export { readMailSettings, saveMailSettings } from "./app/mail-settings.ts";
+export {
+  isMailConfigured,
+  readMailSettings,
+  saveMailSettings,
+} from "./app/mail-settings.ts";
 export {
   type JobHandler,
   registerEvent,
@@ -23,9 +27,7 @@ export {
   releaseHeld,
   runWorker,
 } from "./app/worker.ts";
-export { type Actor, ROLES, type Role } from "./domain/actor.ts";
 export {
-  Forbidden,
   InvalidJob,
   InvalidMail,
   InvalidMailSettings,

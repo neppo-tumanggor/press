@@ -450,6 +450,20 @@ export const field_required: ((inputs?: Field_RequiredInputs, options?: { locale
 /**
 * | output |
 * | --- |
+* | "Your role does not have permission to open this page." |
+*
+*/
+export const forbidden_body: ((inputs?: Forbidden_BodyInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Forbidden_BodyInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Access denied" |
+*
+*/
+export const forbidden_title: ((inputs?: Forbidden_TitleInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Forbidden_TitleInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
 * | "Language" |
 *
 */
@@ -499,6 +513,13 @@ export const nav_email_settings: ((inputs?: Nav_Email_SettingsInputs, options?: 
 /**
 * | output |
 * | --- |
+* | "Roles" |
+*
+*/
+export const nav_roles: ((inputs?: Nav_RolesInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Nav_RolesInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
 * | "Users" |
 *
 */
@@ -541,6 +562,279 @@ export const panel_overview: ((inputs?: Panel_OverviewInputs, options?: { locale
 /**
 * | output |
 * | --- |
+* | "View audit log" |
+*
+*/
+export const permission_audit_read: ((inputs?: Permission_Audit_ReadInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Permission_Audit_ReadInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Publish all content" |
+*
+*/
+export const permission_content_publish: ((inputs?: Permission_Content_PublishInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Permission_Content_PublishInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Publish own content" |
+*
+*/
+export const permission_content_publish_own: ((inputs?: Permission_Content_Publish_OwnInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Permission_Content_Publish_OwnInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Manage content types" |
+*
+*/
+export const permission_content_types_manage: ((inputs?: Permission_Content_Types_ManageInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Permission_Content_Types_ManageInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Write all content" |
+*
+*/
+export const permission_content_write: ((inputs?: Permission_Content_WriteInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Permission_Content_WriteInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Write own content" |
+*
+*/
+export const permission_content_write_own: ((inputs?: Permission_Content_Write_OwnInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Permission_Content_Write_OwnInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Design pages and components" |
+*
+*/
+export const permission_design_manage: ((inputs?: Permission_Design_ManageInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Permission_Design_ManageInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Moderate forms and comments" |
+*
+*/
+export const permission_engagement_moderate: ((inputs?: Permission_Engagement_ModerateInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Permission_Engagement_ModerateInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Manage plugins, themes, and domains" |
+*
+*/
+export const permission_extensions_manage: ((inputs?: Permission_Extensions_ManageInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Permission_Extensions_ManageInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Account" |
+*
+*/
+export const permission_group_account: ((inputs?: Permission_Group_AccountInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Permission_Group_AccountInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Content" |
+*
+*/
+export const permission_group_content: ((inputs?: Permission_Group_ContentInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Permission_Group_ContentInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Design" |
+*
+*/
+export const permission_group_design: ((inputs?: Permission_Group_DesignInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Permission_Group_DesignInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Interaction" |
+*
+*/
+export const permission_group_engagement: ((inputs?: Permission_Group_EngagementInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Permission_Group_EngagementInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Statistics" |
+*
+*/
+export const permission_group_insights: ((inputs?: Permission_Group_InsightsInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Permission_Group_InsightsInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Media" |
+*
+*/
+export const permission_group_media: ((inputs?: Permission_Group_MediaInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Permission_Group_MediaInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Operations" |
+*
+*/
+export const permission_group_operations: ((inputs?: Permission_Group_OperationsInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Permission_Group_OperationsInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Site" |
+*
+*/
+export const permission_group_site: ((inputs?: Permission_Group_SiteInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Permission_Group_SiteInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "View visit statistics" |
+*
+*/
+export const permission_insights_read: ((inputs?: Permission_Insights_ReadInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Permission_Insights_ReadInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Manage media" |
+*
+*/
+export const permission_media_manage: ((inputs?: Permission_Media_ManageInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Permission_Media_ManageInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Manage site, email, and backups" |
+*
+*/
+export const permission_site_manage: ((inputs?: Permission_Site_ManageInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Permission_Site_ManageInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Manage users and roles" |
+*
+*/
+export const permission_users_manage: ((inputs?: Permission_Users_ManageInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Permission_Users_ManageInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Built-in" |
+*
+*/
+export const roles_built_in: ((inputs?: Roles_Built_InInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Roles_Built_InInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Cancel" |
+*
+*/
+export const roles_cancel: ((inputs?: Roles_CancelInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Roles_CancelInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Create role" |
+*
+*/
+export const roles_create: ((inputs?: Roles_CreateInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Roles_CreateInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "New role" |
+*
+*/
+export const roles_create_heading: ((inputs?: Roles_Create_HeadingInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Roles_Create_HeadingInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Delete" |
+*
+*/
+export const roles_delete: ((inputs?: Roles_DeleteInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Roles_DeleteInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Delete this role? This cannot be undone." |
+*
+*/
+export const roles_delete_confirm: ((inputs?: Roles_Delete_ConfirmInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Roles_Delete_ConfirmInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Role deleted." |
+*
+*/
+export const roles_deleted: ((inputs?: Roles_DeletedInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Roles_DeletedInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Description" |
+*
+*/
+export const roles_description: ((inputs?: Roles_DescriptionInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Roles_DescriptionInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Edit" |
+*
+*/
+export const roles_edit: ((inputs?: Roles_EditInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Roles_EditInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Edit role" |
+*
+*/
+export const roles_edit_heading: ((inputs?: Roles_Edit_HeadingInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Roles_Edit_HeadingInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Could not update role." |
+*
+*/
+export const roles_error_action: ((inputs?: Roles_Error_ActionInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Roles_Error_ActionInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Could not load roles." |
+*
+*/
+export const roles_error_load: ((inputs?: Roles_Error_LoadInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Roles_Error_LoadInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Roles" |
+*
+*/
+export const roles_list_heading: ((inputs?: Roles_List_HeadingInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Roles_List_HeadingInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Role name" |
+*
+*/
+export const roles_name: ((inputs?: Roles_NameInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Roles_NameInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Permissions" |
+*
+*/
+export const roles_permissions: ((inputs?: Roles_PermissionsInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Roles_PermissionsInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Save role" |
+*
+*/
+export const roles_save: ((inputs?: Roles_SaveInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Roles_SaveInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Role saved." |
+*
+*/
+export const roles_saved: ((inputs?: Roles_SavedInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Roles_SavedInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Roles" |
+*
+*/
+export const roles_title: ((inputs?: Roles_TitleInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Roles_TitleInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
 * | "Skip to content" |
 *
 */
@@ -576,6 +870,13 @@ export const theme_system: ((inputs?: Theme_SystemInputs, options?: { locale?: "
 /**
 * | output |
 * | --- |
+* | "Change role" |
+*
+*/
+export const users_change_role: ((inputs?: Users_Change_RoleInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Users_Change_RoleInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
 * | "Delete" |
 *
 */
@@ -604,10 +905,24 @@ export const users_error_action: ((inputs?: Users_Error_ActionInputs, options?: 
 /**
 * | output |
 * | --- |
+* | "Built-in roles cannot be changed or deleted." |
+*
+*/
+export const users_error_built_in_role: ((inputs?: Users_Error_Built_In_RoleInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Users_Error_Built_In_RoleInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
 * | "An account with this email already exists." |
 *
 */
 export const users_error_email_taken: ((inputs?: Users_Error_Email_TakenInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Users_Error_Email_TakenInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "You do not have permission for this action." |
+*
+*/
+export const users_error_forbidden: ((inputs?: Users_Error_ForbiddenInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Users_Error_ForbiddenInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
 /**
 * | output |
 * | --- |
@@ -629,6 +944,20 @@ export const users_error_load: ((inputs?: Users_Error_LoadInputs, options?: { lo
 *
 */
 export const users_error_mail_not_configured: ((inputs?: Users_Error_Mail_Not_ConfiguredInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Users_Error_Mail_Not_ConfiguredInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "This role is still in use." |
+*
+*/
+export const users_error_role_in_use: ((inputs?: Users_Error_Role_In_UseInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Users_Error_Role_In_UseInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "A role with this name already exists." |
+*
+*/
+export const users_error_role_name_taken: ((inputs?: Users_Error_Role_Name_TakenInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Users_Error_Role_Name_TakenInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
 /**
 * | output |
 * | --- |
@@ -778,6 +1107,8 @@ export type Email_UsernameInputs = {};
 export type Empty_BodyInputs = {};
 export type Empty_TitleInputs = {};
 export type Field_RequiredInputs = {};
+export type Forbidden_BodyInputs = {};
+export type Forbidden_TitleInputs = {};
 export type LanguageInputs = {};
 export type Language_ChineseInputs = {};
 export type Language_EnglishInputs = {};
@@ -785,25 +1116,70 @@ export type Language_IndonesianInputs = {};
 export type LoadingInputs = {};
 export type Nav_DashboardInputs = {};
 export type Nav_Email_SettingsInputs = {};
+export type Nav_RolesInputs = {};
 export type Nav_UsersInputs = {};
 export type Open_MenuInputs = {};
 export type Panel_ActivityInputs = {};
 export type Panel_Error_BodyInputs = {};
 export type Panel_Error_TitleInputs = {};
 export type Panel_OverviewInputs = {};
+export type Permission_Audit_ReadInputs = {};
+export type Permission_Content_PublishInputs = {};
+export type Permission_Content_Publish_OwnInputs = {};
+export type Permission_Content_Types_ManageInputs = {};
+export type Permission_Content_WriteInputs = {};
+export type Permission_Content_Write_OwnInputs = {};
+export type Permission_Design_ManageInputs = {};
+export type Permission_Engagement_ModerateInputs = {};
+export type Permission_Extensions_ManageInputs = {};
+export type Permission_Group_AccountInputs = {};
+export type Permission_Group_ContentInputs = {};
+export type Permission_Group_DesignInputs = {};
+export type Permission_Group_EngagementInputs = {};
+export type Permission_Group_InsightsInputs = {};
+export type Permission_Group_MediaInputs = {};
+export type Permission_Group_OperationsInputs = {};
+export type Permission_Group_SiteInputs = {};
+export type Permission_Insights_ReadInputs = {};
+export type Permission_Media_ManageInputs = {};
+export type Permission_Site_ManageInputs = {};
+export type Permission_Users_ManageInputs = {};
+export type Roles_Built_InInputs = {};
+export type Roles_CancelInputs = {};
+export type Roles_CreateInputs = {};
+export type Roles_Create_HeadingInputs = {};
+export type Roles_DeleteInputs = {};
+export type Roles_Delete_ConfirmInputs = {};
+export type Roles_DeletedInputs = {};
+export type Roles_DescriptionInputs = {};
+export type Roles_EditInputs = {};
+export type Roles_Edit_HeadingInputs = {};
+export type Roles_Error_ActionInputs = {};
+export type Roles_Error_LoadInputs = {};
+export type Roles_List_HeadingInputs = {};
+export type Roles_NameInputs = {};
+export type Roles_PermissionsInputs = {};
+export type Roles_SaveInputs = {};
+export type Roles_SavedInputs = {};
+export type Roles_TitleInputs = {};
 export type Skip_To_ContentInputs = {};
 export type ThemeInputs = {};
 export type Theme_DarkInputs = {};
 export type Theme_LightInputs = {};
 export type Theme_SystemInputs = {};
+export type Users_Change_RoleInputs = {};
 export type Users_DeleteInputs = {};
 export type Users_DisableInputs = {};
 export type Users_EnableInputs = {};
 export type Users_Error_ActionInputs = {};
+export type Users_Error_Built_In_RoleInputs = {};
 export type Users_Error_Email_TakenInputs = {};
+export type Users_Error_ForbiddenInputs = {};
 export type Users_Error_Last_AdminInputs = {};
 export type Users_Error_LoadInputs = {};
 export type Users_Error_Mail_Not_ConfiguredInputs = {};
+export type Users_Error_Role_In_UseInputs = {};
+export type Users_Error_Role_Name_TakenInputs = {};
 export type Users_Invite_HeadingInputs = {};
 export type Users_Invite_SubmitInputs = {};
 export type Users_InvitedInputs = {};

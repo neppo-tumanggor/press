@@ -3,6 +3,7 @@ import { Dashboard } from "@press/admin";
 import { isTheme, readCookie, resolveLocale, SITE_LOCALE, type Theme } from "@press/ui";
 import "@press/ui/tokens.css";
 import "@press/ui/fonts.css";
+import { lookupRequestSession } from "../api/session.ts";
 
 const cookie = Astro.request.headers.get("cookie") ?? undefined;
 const userLocale = readCookie(cookie, "press_locale");
@@ -11,6 +12,8 @@ const locale = resolveLocale(
 );
 const storedTheme = readCookie(cookie, "press_theme");
 const theme: Theme = isTheme(storedTheme) ? storedTheme : "system";
+const session = await lookupRequestSession(Astro.request);
+const permissions = session.ok ? (session.actor?.permissions ?? []) : [];
 ---
 
 <!doctype html>
@@ -30,6 +33,6 @@ const theme: Theme = isTheme(storedTheme) ? storedTheme : "system";
     </script>
   </head>
   <body>
-    <Dashboard client:load locale={locale} theme={theme} />
+    <Dashboard client:load locale={locale} theme={theme} permissions={permissions} />
   </body>
 </html>
