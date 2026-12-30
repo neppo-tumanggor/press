@@ -269,6 +269,22 @@ test("invites an editor, rejects editor on admin APIs with 403, and allows admin
   const listBody = (await listed.json()) as { items: { id: string }[] };
   expect(listBody.items).toHaveLength(2);
 
+  const roleChanged = await patchUserRole(
+    new Request(`http://localhost/_press/api/users/${editorBody.user.id}/role`, {
+      method: "PATCH",
+      headers: {
+        "content-type": "application/json",
+        cookie: adminCookie,
+        origin: "http://localhost",
+      },
+      body: JSON.stringify({ role: "author" }),
+    }),
+    editorBody.user.id,
+    env,
+  );
+  expect(roleChanged.status).toBe(200);
+  expect(((await roleChanged.json()) as { user: { role: string } }).user.role).toBe("author");
+
   const disabled = await patchUserStatus(
     new Request(`http://localhost/_press/api/users/${editorBody.user.id}/status`, {
       method: "PATCH",

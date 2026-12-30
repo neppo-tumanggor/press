@@ -193,6 +193,18 @@ describe.each(TARGETS)("roles and access control on $name", ({ create }) => {
             yield* Effect.exit(createRole(db, admin, { name: "Empty", permissions: [] }, start)),
           ),
         ).toBe("InvalidUserInput");
+        expect(
+          failureTag(
+            yield* Effect.exit(
+              createRole(
+                db,
+                admin,
+                { name: "Duplicate", permissions: ["media.manage", "media.manage"] },
+                start,
+              ),
+            ),
+          ),
+        ).toBe("InvalidUserInput");
 
         const updated = yield* updateRole(
           db,
@@ -394,6 +406,48 @@ describe.each(TARGETS)("roles and access control on $name", ({ create }) => {
         expect(
           listed.items.filter((user) => user.status === "active" && user.role === "admin"),
         ).toHaveLength(1);
+      }),
+    );
+  });
+
+  test("fails closed when a user's role is missing", async () => {
+    const token = await run((db) =>
+      Effect.gen(function* () {
+        const setup = yield* ensureSetupCode(db, start);
+        const owner = yield* setupFirstAdmin(
+          db,
+          {
+            code: setup.code ?? "",
+            email: "owner@example.com",
+            name: "Owner",
+            password: "owner-passphrase-missing",
+          },
+          start,
+        );
+        const signedIn = yield* login(
+          db,
+          { email: "owner@example.com", password: "owner-passphrase-missing", ip: "10.0.0.9" },
+          start,
+        );
+        expect(owner.user.id).toBe(signedIn.user.id);
+        return signedIn.sessionToken;
+      }),
+    );
+    await target.sql("UPDATE users SET role = 'missing-role'");
+    await run((db) =>
+      Effect.gen(function* () {
+        const session = yield* resolveSession(db, token, start);
+        expect(session?.actor.permissions).toEqual([]);
+        expect(
+          failureTag(
+            yield* Effect.exit(
+              authorize(
+                session?.actor ?? { userId: null, role: "anonymous", permissions: [] },
+                "users.manage",
+              ),
+            ),
+          ),
+        ).toBe("Forbidden");
       }),
     );
   });

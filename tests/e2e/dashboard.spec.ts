@@ -84,5 +84,7 @@ test("admin can create a custom role and see it in the invite choices", async ({
   await expect(page.getByText("Reviewer")).toBeVisible();
 
   await page.goto("/_press/users");
-  await expect(page.getByLabel("Role").locator("option", { hasText: "Reviewer" })).toHaveCount(1);
+  await expect(page.locator("#invite-role").locator("option", { hasText: "Reviewer" })).toHaveCount(
+    1,
+  );
 });

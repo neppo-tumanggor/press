@@ -1,7 +1,14 @@
 import { and, asc, eq, gt, inArray, isNull } from "drizzle-orm";
 import { Effect } from "effect";
 import { z } from "zod";
-import { type Database, type DatabaseError, newId, publish, type Queries } from "../../db/index.ts";
+import {
+  ConstraintViolation,
+  type Database,
+  type DatabaseError,
+  newId,
+  publish,
+  type Queries,
+} from "../../db/index.ts";
 import { authorize, PERMISSION_KEYS, type Permission } from "../domain/access.ts";
 import {
   BuiltInRoleImmutable,
@@ -73,7 +80,12 @@ function permissionsFor(
         permission: tables.rolePermissions.permission,
       })
       .from(tables.rolePermissions)
-      .where(inArray(tables.rolePermissions.roleId, roleIds))
+      .where(
+        and(
+          inArray(tables.rolePermissions.roleId, roleIds),
+          inArray(tables.rolePermissions.permission, [...PERMISSION_KEYS]),
+        ),
+      )
       .limit(roleIds.length * PERMISSION_KEYS.length),
   ).pipe(
     Effect.map((rows) => {
@@ -144,53 +156,60 @@ export function createRole(
     const id = newId();
     const key = newId();
     const sorted = uniquePermissions(permissions);
-    const role = yield* db.transaction((tx) =>
-      Effect.gen(function* () {
-        const duplicate = yield* tx.query((q) =>
-          q
-            .select({ id: tables.roles.id })
-            .from(tables.roles)
-            .where(eq(tables.roles.nameKey, nameKey))
-            .limit(1),
-        );
-        if (duplicate.length > 0) return yield* Effect.fail(new RoleNameTaken());
-        yield* tx.query((q) =>
-          q.insert(tables.roles).values({
-            id,
-            key,
-            name,
-            nameKey,
-            description: description ?? null,
-            isBuiltIn: false,
-            createdAt: now,
-            updatedAt: now,
-          }),
-        );
-        yield* tx.query((q) =>
-          q
-            .insert(tables.rolePermissions)
-            .values(sorted.map((permission) => ({ roleId: id, permission }))),
-        );
-        yield* publish(tx, {
-          type: ROLE_CHANGED,
-          version: 1,
-          payload: { roleId: id },
-          actorId: actor.userId ?? undefined,
-        });
-        return toRoleView(
-          {
-            id,
-            key,
-            name,
-            description: description ?? null,
-            isBuiltIn: false,
-            createdAt: now,
-            updatedAt: now,
-          },
-          sorted,
-        );
-      }),
-    );
+    const role = yield* db
+      .transaction((tx) =>
+        Effect.gen(function* () {
+          const duplicate = yield* tx.query((q) =>
+            q
+              .select({ id: tables.roles.id })
+              .from(tables.roles)
+              .where(eq(tables.roles.nameKey, nameKey))
+              .limit(1),
+          );
+          if (duplicate.length > 0) return yield* Effect.fail(new RoleNameTaken());
+          yield* tx.query((q) =>
+            q.insert(tables.roles).values({
+              id,
+              key,
+              name,
+              nameKey,
+              description: description ?? null,
+              isBuiltIn: false,
+              createdAt: now,
+              updatedAt: now,
+            }),
+          );
+          yield* tx.query((q) =>
+            q
+              .insert(tables.rolePermissions)
+              .values(sorted.map((permission) => ({ roleId: id, permission }))),
+          );
+          yield* publish(tx, {
+            type: ROLE_CHANGED,
+            version: 1,
+            payload: { roleId: id },
+            actorId: actor.userId ?? undefined,
+          });
+          return toRoleView(
+            {
+              id,
+              key,
+              name,
+              description: description ?? null,
+              isBuiltIn: false,
+              createdAt: now,
+              updatedAt: now,
+            },
+            sorted,
+          );
+        }),
+      )
+      .pipe(
+        Effect.catchIf(
+          (error) => error instanceof ConstraintViolation && error.kind === "unique",
+          () => Effect.fail(new RoleNameTaken()),
+        ),
+      );
     return role;
   });
 }
@@ -220,75 +239,82 @@ export function updateRole(
       return yield* invalid(parsed.error.issues.map((i) => i.path.join(".") || "form"));
     const data = parsed.data;
     const tables = identityTables(db.dialect);
-    return yield* db.transaction((tx) =>
-      Effect.gen(function* () {
-        yield* lockAdminInvariant(tx);
-        const rows = yield* tx.query((q) =>
-          q.select().from(tables.roles).where(eq(tables.roles.id, roleId)).limit(1),
-        );
-        const current = rows[0];
-        if (!current) return yield* Effect.fail(new RoleNotFound());
-        if (current.isBuiltIn) return yield* Effect.fail(new BuiltInRoleImmutable());
-        const nextName = data.name ?? current.name;
-        const nextNameKey = normalizeRoleName(nextName);
-        if (nextNameKey !== current.nameKey) {
-          const duplicate = yield* tx.query((q) =>
-            q
-              .select({ id: tables.roles.id })
-              .from(tables.roles)
-              .where(eq(tables.roles.nameKey, nextNameKey))
-              .limit(1),
+    return yield* db
+      .transaction((tx) =>
+        Effect.gen(function* () {
+          yield* lockAdminInvariant(tx);
+          const rows = yield* tx.query((q) =>
+            q.select().from(tables.roles).where(eq(tables.roles.id, roleId)).limit(1),
           );
-          if (duplicate.length > 0 && duplicate[0]?.id !== roleId) {
-            return yield* Effect.fail(new RoleNameTaken());
+          const current = rows[0];
+          if (!current) return yield* Effect.fail(new RoleNotFound());
+          if (current.isBuiltIn) return yield* Effect.fail(new BuiltInRoleImmutable());
+          const nextName = data.name ?? current.name;
+          const nextNameKey = normalizeRoleName(nextName);
+          if (nextNameKey !== current.nameKey) {
+            const duplicate = yield* tx.query((q) =>
+              q
+                .select({ id: tables.roles.id })
+                .from(tables.roles)
+                .where(eq(tables.roles.nameKey, nextNameKey))
+                .limit(1),
+            );
+            if (duplicate.length > 0 && duplicate[0]?.id !== roleId) {
+              return yield* Effect.fail(new RoleNameTaken());
+            }
           }
-        }
-        const nextDescription =
-          data.description === undefined ? current.description : data.description;
-        yield* tx.query((q) =>
-          q
-            .update(tables.roles)
-            .set({
-              name: nextName,
-              nameKey: nextNameKey,
-              description: nextDescription,
-              updatedAt: now,
-            })
-            .where(eq(tables.roles.id, roleId)),
-        );
-        if (data.permissions !== undefined) {
-          const sorted = uniquePermissions(data.permissions);
-          yield* tx.query((q) =>
-            q.delete(tables.rolePermissions).where(eq(tables.rolePermissions.roleId, roleId)),
-          );
+          const nextDescription =
+            data.description === undefined ? current.description : data.description;
           yield* tx.query((q) =>
             q
-              .insert(tables.rolePermissions)
-              .values(sorted.map((permission) => ({ roleId, permission }))),
+              .update(tables.roles)
+              .set({
+                name: nextName,
+                nameKey: nextNameKey,
+                description: nextDescription,
+                updatedAt: now,
+              })
+              .where(eq(tables.roles.id, roleId)),
           );
-        }
-        yield* assertAdminRemains(tx);
-        const permissions = yield* permissionsFor((run) => tx.query(run), tx.dialect, [roleId]);
-        yield* publish(tx, {
-          type: ROLE_CHANGED,
-          version: 1,
-          payload: { roleId },
-          actorId: actor.userId ?? undefined,
-        });
-        return toRoleView(
-          {
-            id: roleId,
-            key: current.key,
-            name: nextName,
-            description: nextDescription,
-            isBuiltIn: false,
-            createdAt: current.createdAt,
-            updatedAt: now,
-          },
-          permissions.get(roleId) ?? [],
-        );
-      }),
-    );
+          if (data.permissions !== undefined) {
+            const sorted = uniquePermissions(data.permissions);
+            yield* tx.query((q) =>
+              q.delete(tables.rolePermissions).where(eq(tables.rolePermissions.roleId, roleId)),
+            );
+            yield* tx.query((q) =>
+              q
+                .insert(tables.rolePermissions)
+                .values(sorted.map((permission) => ({ roleId, permission }))),
+            );
+          }
+          yield* assertAdminRemains(tx);
+          const permissions = yield* permissionsFor((run) => tx.query(run), tx.dialect, [roleId]);
+          yield* publish(tx, {
+            type: ROLE_CHANGED,
+            version: 1,
+            payload: { roleId },
+            actorId: actor.userId ?? undefined,
+          });
+          return toRoleView(
+            {
+              id: roleId,
+              key: current.key,
+              name: nextName,
+              description: nextDescription,
+              isBuiltIn: false,
+              createdAt: current.createdAt,
+              updatedAt: now,
+            },
+            permissions.get(roleId) ?? [],
+          );
+        }),
+      )
+      .pipe(
+        Effect.catchIf(
+          (error) => error instanceof ConstraintViolation && error.kind === "unique",
+          () => Effect.fail(new RoleNameTaken()),
+        ),
+      );
   });
 }
 

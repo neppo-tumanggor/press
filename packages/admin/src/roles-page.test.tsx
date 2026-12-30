@@ -34,7 +34,7 @@ test("RolesPage lists built-in and custom roles, creates, edits, and deletes a c
     const url = String(input);
     const method = init?.method ?? "GET";
     requests.push({ url, method, body: typeof init?.body === "string" ? init.body : undefined });
-    if (url === "/_press/api/roles" && method === "GET") {
+    if (url.startsWith("/_press/api/roles") && method === "GET") {
       return jsonResponse({
         items: [
           ...builtIns,
@@ -99,10 +99,11 @@ test("RolesPage lists built-in and custom roles, creates, edits, and deletes a c
   );
   expect(JSON.parse(createRequest?.body ?? "{}")).toEqual({
     name: "Media helper",
+    description: "",
     permissions: ["media.manage"],
   });
 
-  await user.click(screen.getAllByRole("button", { name: "Edit" })[0] as HTMLElement);
+  await user.click(screen.getAllByRole("button", { name: /^Edit:/ })[0] as HTMLElement);
   const nameField = screen.getByLabelText("Role name") as HTMLInputElement;
   expect(nameField.value).toBe("Reviewer");
   await user.clear(nameField);
@@ -117,7 +118,7 @@ test("RolesPage lists built-in and custom roles, creates, edits, and deletes a c
   });
 
   window.confirm = vi.fn(() => true);
-  await user.click(screen.getAllByRole("button", { name: "Delete" })[0] as HTMLElement);
+  await user.click(screen.getAllByRole("button", { name: /^Delete:/ })[0] as HTMLElement);
   await waitFor(() => {
     expect(
       requests.some(

@@ -16,7 +16,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
-import { ApiError, requestJson } from "./api-client.ts";
+import { ApiError, requestJson, requestJsonList } from "./api-client.ts";
 import { DashboardShell } from "./dashboard.tsx";
 import { PanelBoundary } from "./panel-boundary.tsx";
 import styles from "./roles-page.module.css";
@@ -110,6 +110,8 @@ function errorMessage(code: string | undefined, locale: Locale): string {
   if (code === "role_in_use") return m.users_error_role_in_use({}, { locale });
   if (code === "built_in_role_immutable") return m.users_error_built_in_role({}, { locale });
   if (code === "role_name_taken") return m.users_error_role_name_taken({}, { locale });
+  if (code === "last_admin") return m.users_error_last_admin({}, { locale });
+  if (code === "role_not_found") return m.roles_error_not_found({}, { locale });
   if (code === "forbidden") return m.users_error_forbidden({}, { locale });
   return m.roles_error_action({}, { locale });
 }
@@ -125,7 +127,7 @@ function RolesContent({ locale }: { locale: Locale }) {
 
   const rolesQuery = useQuery({
     queryKey: ["roles"],
-    queryFn: () => requestJson<{ items: RoleDto[] }>("/_press/api/roles"),
+    queryFn: () => requestJsonList<RoleDto>("/_press/api/roles"),
   });
 
   function resetForm(): void {
@@ -152,11 +154,7 @@ function RolesContent({ locale }: { locale: Locale }) {
 
   const saveMutation = useMutation({
     mutationFn: () => {
-      const body = {
-        name,
-        ...(description.trim() === "" ? {} : { description }),
-        permissions,
-      };
+      const body = { name, description: description.trim(), permissions };
       if (editing) {
         return requestJson<{ role: RoleDto }>(
           `/_press/api/roles/${encodeURIComponent(editing.id)}`,
@@ -284,7 +282,7 @@ function RolesContent({ locale }: { locale: Locale }) {
             />
           ) : (
             <ul className={styles.list}>
-              {(rolesQuery.data?.items ?? []).map((role) => (
+              {(rolesQuery.data ?? []).map((role) => (
                 <li key={role.id} className={styles.item}>
                   <div className={styles.meta}>
                     <p className={styles.name}>
@@ -300,12 +298,18 @@ function RolesContent({ locale }: { locale: Locale }) {
                   </div>
                   {role.builtIn ? null : (
                     <div className={styles.actions}>
-                      <Button type="button" variant="secondary" onClick={() => beginEdit(role)}>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        aria-label={`${m.roles_edit({}, { locale })}: ${roleLabel(role, locale)}`}
+                        onClick={() => beginEdit(role)}
+                      >
                         {m.roles_edit({}, { locale })}
                       </Button>
                       <Button
                         type="button"
                         variant="secondary"
+                        aria-label={`${m.roles_delete({}, { locale })}: ${roleLabel(role, locale)}`}
                         disabled={deleteMutation.isPending}
                         onClick={() => onDelete(role)}
                       >

@@ -148,5 +148,6 @@
   "permission_media_manage": "Kelola media",
   "permission_engagement_moderate": "Moderasi formulir dan komentar",
   "permission_insights_read": "Lihat statistik kunjungan",
-  "permission_audit_read": "Lihat catatan tindakan"
+  "permission_audit_read": "Lihat catatan tindakan",
+  "roles_error_not_found": "Peran tidak ditemukan."
 }

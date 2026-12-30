@@ -793,6 +793,13 @@ export const roles_error_load: ((inputs?: Roles_Error_LoadInputs, options?: { lo
 /**
 * | output |
 * | --- |
+* | "Role not found." |
+*
+*/
+export const roles_error_not_found: ((inputs?: Roles_Error_Not_FoundInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Roles_Error_Not_FoundInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
 * | "Roles" |
 *
 */
@@ -1156,6 +1163,7 @@ export type Roles_EditInputs = {};
 export type Roles_Edit_HeadingInputs = {};
 export type Roles_Error_ActionInputs = {};
 export type Roles_Error_LoadInputs = {};
+export type Roles_Error_Not_FoundInputs = {};
 export type Roles_List_HeadingInputs = {};
 export type Roles_NameInputs = {};
 export type Roles_PermissionsInputs = {};

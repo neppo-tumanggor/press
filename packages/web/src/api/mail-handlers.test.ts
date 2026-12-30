@@ -225,6 +225,37 @@ test("POST /_press/api/settings/email/test queues a job after settings exist and
   expect(body.jobId.length).toBeGreaterThan(0);
 });
 
+test("a custom role with site.manage can manage mail settings", async () => {
+  const siteManager: Actor = {
+    userId: "custom-user",
+    role: "custom-site-manager",
+    permissions: ["site.manage"],
+  };
+  const empty = await getMailSettings(GET_SETTINGS, env, siteManager);
+  expect(empty.status).toBe(200);
+  const saved = await putMailSettings(
+    new Request("http://localhost/_press/api/settings/email", {
+      method: "PUT",
+      headers: { "content-type": "application/json", origin: "http://localhost" },
+      body: JSON.stringify({
+        host: "127.0.0.1",
+        port: 2525,
+        encryption: "none",
+        fromAddress: "site@example.com",
+      }),
+    }),
+    env,
+    siteManager,
+  );
+  expect(saved.status).toBe(200);
+  const usersOnly: Actor = {
+    userId: "custom-user",
+    role: "custom-user-manager",
+    permissions: ["users.manage"],
+  };
+  expect((await getMailSettings(GET_SETTINGS, env, usersOnly)).status).toBe(403);
+});
+
 test("non-admin roles are rejected with 403 across all mail endpoints", async () => {
   for (const role of ROLES) {
     if (role === "admin") continue;

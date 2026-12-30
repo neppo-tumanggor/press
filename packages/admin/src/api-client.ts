@@ -30,3 +30,16 @@ export async function requestJson<T>(url: string, init?: RequestInit): Promise<T
   }
   return data;
 }
+
+/** Reads every page of a cursor-paginated list endpoint. */
+export async function requestJsonList<T>(path: string): Promise<T[]> {
+  const items: T[] = [];
+  let cursor: string | undefined;
+  do {
+    const url = `${path}?limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
+    const page = await requestJson<{ items: T[]; nextCursor?: string }>(url);
+    items.push(...page.items);
+    cursor = page.nextCursor;
+  } while (cursor);
+  return items;
+}

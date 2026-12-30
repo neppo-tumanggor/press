@@ -116,6 +116,34 @@ describe.each(TARGETS)("mail settings on $name", ({ create }) => {
     );
   });
 
+  test("allows a custom role with site.manage and rejects one without it", async () => {
+    await run((db) =>
+      Effect.gen(function* () {
+        const key = yield* loadSecret(target.config.dataDir, { PRESS_SECRET: "e".repeat(64) });
+        const allowed: Actor = {
+          userId: "custom-user",
+          role: "custom-site",
+          permissions: ["site.manage"],
+        };
+        const denied: Actor = {
+          userId: "custom-user",
+          role: "custom-users",
+          permissions: ["users.manage"],
+        };
+        yield* saveMailSettings(db, allowed, { ...sample, host: "custom.test" }, key);
+        expect(yield* readMailSettings(db, allowed)).toMatchObject({ host: "custom.test" });
+        expect(
+          Exit.isFailure(
+            yield* saveMailSettings(db, denied, { ...sample, host: "denied.test" }, key).pipe(
+              Effect.exit,
+            ),
+          ),
+        ).toBe(true);
+        expect(yield* readMailSettings(db, admin)).toMatchObject({ host: "custom.test" });
+      }),
+    );
+  });
+
   test("round-trips any stored password", async () => {
     await run((db) =>
       Effect.gen(function* () {

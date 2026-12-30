@@ -16,7 +16,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
-import { ApiError, requestJson } from "./api-client.ts";
+import { ApiError, requestJson, requestJsonList } from "./api-client.ts";
 import { DashboardShell } from "./dashboard.tsx";
 import { PanelBoundary } from "./panel-boundary.tsx";
 import styles from "./users-page.module.css";
@@ -67,10 +67,10 @@ function UsersContent({ locale }: { locale: Locale }) {
 
   const rolesQuery = useQuery({
     queryKey: ["roles"],
-    queryFn: () => requestJson<{ items: RoleDto[] }>("/_press/api/roles"),
+    queryFn: () => requestJsonList<RoleDto>("/_press/api/roles"),
   });
 
-  const roles = rolesQuery.data?.items ?? FALLBACK_ROLES;
+  const roles = rolesQuery.data ?? FALLBACK_ROLES;
 
   const inviteMutation = useMutation({
     mutationFn: () =>

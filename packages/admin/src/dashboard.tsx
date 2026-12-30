@@ -27,7 +27,7 @@ function BrokenPanel(): never {
   throw new Error("panel failed");
 }
 
-export const DEFAULT_PERMISSIONS = ["users.manage", "site.manage"];
+export const DEFAULT_PERMISSIONS: readonly string[] = [];
 
 export function DashboardShell({
   locale: initialLocale = "en",

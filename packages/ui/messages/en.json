@@ -148,5 +148,6 @@
   "permission_media_manage": "Manage media",
   "permission_engagement_moderate": "Moderate forms and comments",
   "permission_insights_read": "View visit statistics",
-  "permission_audit_read": "View audit log"
+  "permission_audit_read": "View audit log",
+  "roles_error_not_found": "Role not found."
 }

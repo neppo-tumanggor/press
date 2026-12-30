@@ -137,9 +137,6 @@ export async function putMailSettings(
   }
   const auth = await resolveActor(request, env, actorOverride);
   if (!auth.ok) return auth.response;
-  if (auth.actor.role !== "admin") {
-    return errorResponse(403, "forbidden", "Admin access is required.");
-  }
   const parsed = await readJson(request);
   if (!parsed.ok) {
     return errorResponse(400, "invalid_json", "Request body must be valid JSON.");
@@ -165,9 +162,6 @@ export async function postTestEmail(
   }
   const auth = await resolveActor(request, env, actorOverride);
   if (!auth.ok) return auth.response;
-  if (auth.actor.role !== "admin") {
-    return errorResponse(403, "forbidden", "Admin access is required.");
-  }
   const parsed = await readJson(request);
   if (!parsed.ok) {
     return errorResponse(400, "invalid_json", "Request body must be valid JSON.");

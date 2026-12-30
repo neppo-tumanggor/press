@@ -148,5 +148,6 @@
   "permission_media_manage": "管理媒体",
   "permission_engagement_moderate": "审核表单和评论",
   "permission_insights_read": "查看访问统计",
-  "permission_audit_read": "查看操作日志"
+  "permission_audit_read": "查看操作日志",
+  "roles_error_not_found": "未找到角色。"
 }

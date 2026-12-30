@@ -1,4 +1,4 @@
-import { and, eq, gte } from "drizzle-orm";
+import { and, eq, gte, inArray } from "drizzle-orm";
 import { Effect } from "effect";
 import { type Database, type DatabaseError, defineTables, newId, publish } from "../../db/index.ts";
 import {
@@ -217,7 +217,12 @@ export function resolveSession(
         q
           .select({ permission: identity.rolePermissions.permission })
           .from(identity.rolePermissions)
-          .where(eq(identity.rolePermissions.roleId, role.id))
+          .where(
+            and(
+              eq(identity.rolePermissions.roleId, role.id),
+              inArray(identity.rolePermissions.permission, [...PERMISSION_KEYS]),
+            ),
+          )
           .limit(PERMISSION_KEYS.length),
       );
       permissions = permissionRows.map((row) => row.permission);

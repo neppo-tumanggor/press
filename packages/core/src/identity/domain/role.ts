@@ -8,18 +8,23 @@ export const roleNameInput = z.string().trim().min(1).max(ROLE_NAME_MAX);
 export const roleDescriptionInput = z.string().trim().max(ROLE_DESCRIPTION_MAX);
 
 const permissionSchema = z.enum(PERMISSION_KEYS);
+const permissionList = z
+  .array(permissionSchema)
+  .min(1)
+  .max(PERMISSION_KEYS.length)
+  .refine((values) => new Set(values).size === values.length, { message: "duplicate_permission" });
 
 export const createRoleInput = z.strictObject({
   name: roleNameInput,
   description: roleDescriptionInput.optional(),
-  permissions: z.array(permissionSchema).min(1).max(PERMISSION_KEYS.length),
+  permissions: permissionList,
 });
 
 export const updateRoleInput = z
   .strictObject({
     name: roleNameInput.optional(),
     description: roleDescriptionInput.optional(),
-    permissions: z.array(permissionSchema).min(1).max(PERMISSION_KEYS.length).optional(),
+    permissions: permissionList.optional(),
   })
   .refine(
     (value) =>
