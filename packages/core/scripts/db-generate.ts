@@ -40,7 +40,7 @@ async function read(folder: string): Promise<Migration[]> {
   const { entries } = (await journal.json()) as { entries: { tag: string }[] };
   return Promise.all(
     entries.map(async ({ tag }) => {
-      const sql = await Bun.file(join(folder, `${tag}.sql`)).text();
+      const sql = (await Bun.file(join(folder, `${tag}.sql`)).text()).replace(/\r\n/g, "\n");
       return {
         name: tag,
         hash: new Bun.CryptoHasher("sha256").update(sql).digest("hex"),
