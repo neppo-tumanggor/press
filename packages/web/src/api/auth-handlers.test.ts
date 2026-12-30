@@ -269,6 +269,23 @@ test("invites an editor, rejects editor on admin APIs with 403, and allows admin
   const listBody = (await listed.json()) as { items: { id: string }[] };
   expect(listBody.items).toHaveLength(2);
 
+  const customRole = await postRole(
+    new Request("http://localhost/_press/api/roles", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        cookie: adminCookie,
+        origin: "http://localhost",
+      },
+      body: JSON.stringify({
+        name: "Site manager",
+        permissions: ["users.manage", "site.manage"],
+      }),
+    }),
+    env,
+  );
+  expect(customRole.status).toBe(201);
+  const customKey = ((await customRole.json()) as { role: { key: string } }).role.key;
   const roleChanged = await patchUserRole(
     new Request(`http://localhost/_press/api/users/${editorBody.user.id}/role`, {
       method: "PATCH",
@@ -277,13 +294,32 @@ test("invites an editor, rejects editor on admin APIs with 403, and allows admin
         cookie: adminCookie,
         origin: "http://localhost",
       },
-      body: JSON.stringify({ role: "author" }),
+      body: JSON.stringify({ role: customKey }),
     }),
     editorBody.user.id,
     env,
   );
   expect(roleChanged.status).toBe(200);
-  expect(((await roleChanged.json()) as { user: { role: string } }).user.role).toBe("author");
+  expect(((await roleChanged.json()) as { user: { role: string } }).user.role).toBe(customKey);
+  // The existing session reflects the new role immediately without signing in again.
+  expect(
+    (
+      await getUsersList(
+        new Request("http://localhost/_press/api/users", { headers: { cookie: editorCookie } }),
+        env,
+      )
+    ).status,
+  ).toBe(200);
+  expect(
+    (
+      await getMailSettings(
+        new Request("http://localhost/_press/api/settings/email", {
+          headers: { cookie: editorCookie },
+        }),
+        env,
+      )
+    ).status,
+  ).toBe(200);
 
   const disabled = await patchUserStatus(
     new Request(`http://localhost/_press/api/users/${editorBody.user.id}/status`, {

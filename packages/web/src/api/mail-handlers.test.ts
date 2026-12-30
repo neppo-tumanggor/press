@@ -248,6 +248,16 @@ test("a custom role with site.manage can manage mail settings", async () => {
     siteManager,
   );
   expect(saved.status).toBe(200);
+  const queued = await postTestEmail(
+    new Request("http://localhost/_press/api/settings/email/test", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "http://localhost" },
+      body: JSON.stringify({ to: "admin@example.com" }),
+    }),
+    env,
+    siteManager,
+  );
+  expect(queued.status).toBe(202);
   const usersOnly: Actor = {
     userId: "custom-user",
     role: "custom-user-manager",

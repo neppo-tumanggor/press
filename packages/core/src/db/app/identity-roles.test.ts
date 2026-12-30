@@ -24,8 +24,10 @@ import {
   updateRole,
 } from "../../identity/index.ts";
 import { listJobs, loadSecret, saveMailSettings } from "../../operations/index.ts";
+import { MIGRATIONS } from "../migrations/migrations.generated.ts";
 import { TARGETS, type Target, withDatabase } from "../testing/targets.ts";
 import type { Database } from "./database.ts";
+import { openDatabase } from "./database.ts";
 import { listOutbox } from "./outbox.ts";
 
 const admin: Actor = { userId: null, role: "admin", permissions: BUILT_IN_ROLE_PERMISSIONS.admin };
@@ -131,6 +133,38 @@ describe.each(TARGETS)("roles and access control on $name", ({ create }) => {
   afterEach(() => target.remove());
 
   const start = new Date("2026-12-30T00:00:00.000Z");
+
+  test("migrates existing users through 0006 while preserving their roles", async () => {
+    const migrations = MIGRATIONS[target.config.url ? "postgres" : "sqlite"];
+    const before = migrations.filter((migration) => migration.name < "0006");
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const db = yield* openDatabase(target.config, before);
+          yield* db.migrate();
+          const setup = yield* ensureSetupCode(db, start);
+          yield* setupFirstAdmin(
+            db,
+            {
+              code: setup.code ?? "",
+              email: "old@example.com",
+              name: "Old Admin",
+              password: "old-admin-passphrase",
+            },
+            start,
+          );
+        }),
+      ),
+    );
+    await run((db) =>
+      Effect.gen(function* () {
+        const listed = yield* listUsers(db, admin);
+        expect(listed.items[0]?.role).toBe("admin");
+        const roles = yield* listRoles(db, admin);
+        expect(roles.items.map((role) => role.key)).toEqual([...BUILT_IN_ROLE_KEYS]);
+      }),
+    );
+  });
 
   test("seeds four immutable built-in roles and manages custom roles", async () => {
     await run((db) =>
