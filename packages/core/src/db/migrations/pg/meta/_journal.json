@@ -43,6 +43,13 @@
       "when": 1798506205804,
       "tag": "0005_add-identity",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798642119044,
+      "tag": "0006_concerned_silverclaw",
+      "breakpoints": true
     }
   ]
 }

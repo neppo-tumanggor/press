@@ -5,6 +5,7 @@ All notable changes to Press are recorded here. The format follows [Keep a Chang
 ## [Unreleased]
 
 ### Added
+- Roles and permissions are enforced on the server for every dashboard action. Four built-in roles (`admin`, `designer`, `editor`, `author`) exist from installation, and admins can create, edit, and delete custom roles with granular permissions. Role changes take effect on the next request without signing in again. The new `/_press/roles` page manages roles, `/_press/users` can assign any role, and navigation hides actions the current role cannot use, in English, Indonesian, or Simplified Chinese. Built-in roles and the last active admin are protected.
 - Press now protects the dashboard and APIs with server-side sessions, CSRF checks, and login rate limiting (5 failures per 15 minutes). New pages at `/_press/setup`, `/_press/login`, `/_press/reset-password`, `/_press/invite`, and `/_press/users` let admins create the first account, sign in and out, recover passwords by email, and invite, disable, or delete users in English, Indonesian, or Simplified Chinese.
 - On first startup before any admin account exists, Press generates a one-time hashed setup code and prints it to the server terminal.
 - Admins can configure the site mail server at `/_press/settings/email`, send a test email, and see the latest delivery status and error code in English, Indonesian, or Simplified Chinese. Mail passwords are encrypted at rest and never returned by the API or written to logs.

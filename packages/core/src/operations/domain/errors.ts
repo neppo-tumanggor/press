@@ -27,13 +27,6 @@ export class PermanentJobFailure extends Data.TaggedError("PermanentJobFailure")
 
 export type JobFailure = RetryableJobFailure | PermanentJobFailure;
 
-/** The caller is not allowed to do this. */
-export class Forbidden extends Data.TaggedError("Forbidden")<Record<never, never>> {
-  override get message(): string {
-    return "This action is not allowed";
-  }
-}
-
 /** Mail settings failed validation. The stored settings stay as they were. */
 export class InvalidMailSettings extends Data.TaggedError("InvalidMailSettings")<{
   fields: string[];

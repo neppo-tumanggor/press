@@ -1,11 +1,19 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { migrateSite, ROLES } from "@press/core";
+import { type Actor, BUILT_IN_ROLE_PERMISSIONS, migrateSite, ROLES } from "@press/core";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { getMailSettings, getMailStatus, postTestEmail, putMailSettings } from "./mail-handlers.ts";
 
-const ADMIN = { role: "admin" as const };
+const ADMIN: Actor = { userId: null, role: "admin", permissions: BUILT_IN_ROLE_PERMISSIONS.admin };
+const actorFor = (role: string): Actor => ({
+  userId: null,
+  role,
+  permissions:
+    role in BUILT_IN_ROLE_PERMISSIONS
+      ? BUILT_IN_ROLE_PERMISSIONS[role as keyof typeof BUILT_IN_ROLE_PERMISSIONS]
+      : [],
+});
 const GET_SETTINGS = new Request("http://localhost/_press/api/settings/email");
 const GET_STATUS = new Request("http://localhost/_press/api/settings/email/status");
 
@@ -19,8 +27,22 @@ beforeEach(async () => {
   expect(err).toBeUndefined();
 });
 
+async function removeTempDir(dir: string): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    Bun.gc(true);
+    try {
+      await rm(dir, { recursive: true, force: true });
+      return;
+    } catch (error) {
+      const code = (error as { code?: string }).code;
+      if (code !== "EBUSY" || attempt >= 20) throw error;
+      await Bun.sleep(25);
+    }
+  }
+}
+
 afterEach(async () => {
-  if (dataDir) await rm(dataDir, { recursive: true, force: true });
+  if (dataDir) await removeTempDir(dataDir);
 });
 
 test("unauthenticated requests return 401 and cross-origin mutations return 403 CSRF", async () => {
@@ -203,10 +225,51 @@ test("POST /_press/api/settings/email/test queues a job after settings exist and
   expect(body.jobId.length).toBeGreaterThan(0);
 });
 
+test("a custom role with site.manage can manage mail settings", async () => {
+  const siteManager: Actor = {
+    userId: "custom-user",
+    role: "custom-site-manager",
+    permissions: ["site.manage"],
+  };
+  const empty = await getMailSettings(GET_SETTINGS, env, siteManager);
+  expect(empty.status).toBe(200);
+  const saved = await putMailSettings(
+    new Request("http://localhost/_press/api/settings/email", {
+      method: "PUT",
+      headers: { "content-type": "application/json", origin: "http://localhost" },
+      body: JSON.stringify({
+        host: "127.0.0.1",
+        port: 2525,
+        encryption: "none",
+        fromAddress: "site@example.com",
+      }),
+    }),
+    env,
+    siteManager,
+  );
+  expect(saved.status).toBe(200);
+  const queued = await postTestEmail(
+    new Request("http://localhost/_press/api/settings/email/test", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "http://localhost" },
+      body: JSON.stringify({ to: "admin@example.com" }),
+    }),
+    env,
+    siteManager,
+  );
+  expect(queued.status).toBe(202);
+  const usersOnly: Actor = {
+    userId: "custom-user",
+    role: "custom-user-manager",
+    permissions: ["users.manage"],
+  };
+  expect((await getMailSettings(GET_SETTINGS, env, usersOnly)).status).toBe(403);
+});
+
 test("non-admin roles are rejected with 403 across all mail endpoints", async () => {
   for (const role of ROLES) {
     if (role === "admin") continue;
-    const actor = { role };
+    const actor = actorFor(role);
     expect((await getMailSettings(GET_SETTINGS, env, actor)).status).toBe(403);
     expect((await getMailStatus(GET_STATUS, env, actor)).status).toBe(403);
     expect(

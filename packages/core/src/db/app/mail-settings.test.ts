@@ -1,16 +1,19 @@
 import { Effect, Exit } from "effect";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import {
-  type Actor,
-  loadSecret,
-  ROLES,
-  readMailSettings,
-  saveMailSettings,
-} from "../../operations/index.ts";
+import { type Actor, BUILT_IN_ROLE_PERMISSIONS, ROLES } from "../../identity/index.ts";
+import { loadSecret, readMailSettings, saveMailSettings } from "../../operations/index.ts";
 import { TARGETS, type Target, withDatabase } from "../testing/targets.ts";
 import type { Database } from "./database.ts";
 
-const admin: Actor = { role: "admin" };
+const admin: Actor = { userId: null, role: "admin", permissions: BUILT_IN_ROLE_PERMISSIONS.admin };
+const actorFor = (role: string): Actor => ({
+  userId: null,
+  role,
+  permissions:
+    role in BUILT_IN_ROLE_PERMISSIONS
+      ? BUILT_IN_ROLE_PERMISSIONS[role as keyof typeof BUILT_IN_ROLE_PERMISSIONS]
+      : [],
+});
 const sample = {
   host: "smtp.example.test",
   port: 587,
@@ -97,7 +100,7 @@ describe.each(TARGETS)("mail settings on $name", ({ create }) => {
         yield* saveMailSettings(db, admin, sample, key);
         for (const role of ROLES) {
           if (role === "admin") continue;
-          const actor: Actor = { role };
+          const actor = actorFor(role);
           const save = yield* saveMailSettings(
             db,
             actor,
@@ -109,6 +112,34 @@ describe.each(TARGETS)("mail settings on $name", ({ create }) => {
           expect(Exit.isFailure(read)).toBe(true);
         }
         expect(yield* readMailSettings(db, admin)).toMatchObject({ host: sample.host });
+      }),
+    );
+  });
+
+  test("allows a custom role with site.manage and rejects one without it", async () => {
+    await run((db) =>
+      Effect.gen(function* () {
+        const key = yield* loadSecret(target.config.dataDir, { PRESS_SECRET: "e".repeat(64) });
+        const allowed: Actor = {
+          userId: "custom-user",
+          role: "custom-site",
+          permissions: ["site.manage"],
+        };
+        const denied: Actor = {
+          userId: "custom-user",
+          role: "custom-users",
+          permissions: ["users.manage"],
+        };
+        yield* saveMailSettings(db, allowed, { ...sample, host: "custom.test" }, key);
+        expect(yield* readMailSettings(db, allowed)).toMatchObject({ host: "custom.test" });
+        expect(
+          Exit.isFailure(
+            yield* saveMailSettings(db, denied, { ...sample, host: "denied.test" }, key).pipe(
+              Effect.exit,
+            ),
+          ),
+        ).toBe(true);
+        expect(yield* readMailSettings(db, admin)).toMatchObject({ host: "custom.test" });
       }),
     );
   });

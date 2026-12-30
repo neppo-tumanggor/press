@@ -54,7 +54,7 @@ export const resetConfirmInput = z.strictObject({
 
 export const inviteUserInput = z.strictObject({
   email: emailInput,
-  role: z.enum(BUILT_IN_ROLES),
+  role: z.string().trim().min(1).max(128),
   baseUrl: httpBaseUrl,
 });
 
@@ -70,7 +70,7 @@ export interface UserView {
   id: string;
   email: string;
   name: string;
-  role: BuiltInRole;
+  role: string;
   status: UserStatus;
   locale: UserLocale;
   createdAt: Date;

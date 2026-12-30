@@ -1,5 +1,11 @@
-export { login, logout, resolveSession } from "./app/auth.ts";
+export { login, logout, resolveSession, type SessionView } from "./app/auth.ts";
 export { confirmPasswordReset, requestPasswordReset } from "./app/password-reset.ts";
+export {
+  createRole,
+  deleteRole,
+  listRoles,
+  updateRole,
+} from "./app/roles.ts";
 export {
   ensureSetupCode,
   hasAnyUser,
@@ -11,19 +17,50 @@ export {
   deleteUser,
   inviteUser,
   listUsers,
+  setUserRole,
   setUserStatus,
 } from "./app/users.ts";
 export {
+  type Actor,
+  ANONYMOUS_ACTOR,
+  authorize,
+  BUILT_IN_ROLE_KEYS,
+  BUILT_IN_ROLE_PERMISSIONS,
+  type BuiltInRoleKey,
+  filterPermissions,
+  isPermission,
+  PERMISSION_KEYS,
+  type Permission,
+  type ResourceRef,
+  ROLES,
+  type Role,
+} from "./domain/access.ts";
+export {
   AlreadyInitialized,
+  BuiltInRoleImmutable,
   EmailTaken,
+  Forbidden,
   InvalidCredentials,
   InvalidSetupCode,
   InvalidToken,
   InvalidUserInput,
   LastAdmin,
   RateLimited,
+  RoleInUse,
+  RoleNameTaken,
+  RoleNotFound,
   UserNotFound,
 } from "./domain/errors.ts";
+export {
+  createRoleInput,
+  normalizeRoleName,
+  ROLE_DESCRIPTION_MAX,
+  ROLE_NAME_MAX,
+  type RoleView,
+  roleNameInput,
+  setUserRoleInput,
+  updateRoleInput,
+} from "./domain/role.ts";
 export {
   BUILT_IN_ROLES,
   type BuiltInRole,

@@ -1,33 +1,19 @@
 import { and, asc, eq, gt, isNull } from "drizzle-orm";
 import { Effect } from "effect";
 import { z } from "zod";
-import { type Database, type DatabaseError, defineTables, newId, publish } from "../../db/index.ts";
-import {
-  type Actor,
-  enqueueMail,
-  Forbidden,
-  MailNotConfigured,
-  readMailSettings,
-} from "../../operations/index.ts";
-import {
-  invitations as pgInvitations,
-  passwordResets as pgResets,
-  sessions as pgSessions,
-  users as pgUsers,
-} from "../data/tables.pg.ts";
-import {
-  invitations as sqliteInvitations,
-  passwordResets as sqliteResets,
-  sessions as sqliteSessions,
-  users as sqliteUsers,
-} from "../data/tables.sqlite.ts";
+import { type Database, type DatabaseError, newId, publish } from "../../db/index.ts";
+import { enqueueMail, isMailConfigured, MailNotConfigured } from "../../operations/index.ts";
+import { type Actor, authorize } from "../domain/access.ts";
 import {
   EmailTaken,
+  type Forbidden,
   InvalidToken,
   InvalidUserInput,
-  LastAdmin,
+  type LastAdmin,
+  RoleNotFound,
   UserNotFound,
 } from "../domain/errors.ts";
+import { roleKeyInput } from "../domain/role.ts";
 import {
   acceptInviteInput,
   INVITE_TTL_MS,
@@ -36,30 +22,18 @@ import {
   type UserView,
   userStatusInput,
 } from "../domain/user.ts";
-import { USER_LOGGED_IN } from "../events.ts";
+import { ROLE_CHANGED, USER_LOGGED_IN } from "../events.ts";
+import { assertAdminRemains, lockAdminInvariant } from "./admin-invariant.ts";
 import { generateToken, hashToken, hashUserPassword } from "./crypto.ts";
+import { identityTables } from "./identity-tables.ts";
 import { toUserView } from "./setup.ts";
-
-const tables = defineTables({
-  sqlite: {
-    users: sqliteUsers,
-    sessions: sqliteSessions,
-    invitations: sqliteInvitations,
-    passwordResets: sqliteResets,
-  },
-  pg: {
-    users: pgUsers,
-    sessions: pgSessions,
-    invitations: pgInvitations,
-    passwordResets: pgResets,
-  },
-});
 
 const DEFAULT_LIST_LIMIT = 50;
 const MAX_LIST_LIMIT = 100;
+const uuidSchema = z.uuid();
 
-function refuse(actor: Actor): Effect.Effect<void, Forbidden> {
-  return actor.role === "admin" ? Effect.void : Effect.fail(new Forbidden());
+function invalid(fields: string[]): Effect.Effect<never, InvalidUserInput> {
+  return Effect.fail(new InvalidUserInput({ fields }));
 }
 
 /** Invites a new user by email and queues the invitation message in the same transaction. */
@@ -71,17 +45,15 @@ export function inviteUser(
   now: Date = new Date(),
 ): Effect.Effect<
   { id: string },
-  Forbidden | InvalidUserInput | MailNotConfigured | EmailTaken | DatabaseError
+  Forbidden | InvalidUserInput | MailNotConfigured | EmailTaken | RoleNotFound | DatabaseError
 > {
   return Effect.gen(function* () {
-    yield* refuse(actor);
+    yield* authorize(actor, "users.manage");
     const parsed = inviteUserInput.safeParse(input);
     if (!parsed.success) {
-      const fields = parsed.error.issues.map((issue) => issue.path.join(".") || "form");
-      return yield* Effect.fail(new InvalidUserInput({ fields }));
+      return yield* invalid(parsed.error.issues.map((issue) => issue.path.join(".") || "form"));
     }
-    const mailSettings = yield* readMailSettings(db, actor);
-    if (!mailSettings) {
+    if (!(yield* isMailConfigured(db))) {
       return yield* Effect.fail(new MailNotConfigured());
     }
 
@@ -92,11 +64,17 @@ export function inviteUser(
     const expiresAt = new Date(now.getTime() + INVITE_TTL_MS);
     const inviteUrl = `${baseUrl.replace(/\/+$/, "")}/_press/invite?token=${encodeURIComponent(token)}`;
 
-    const userTable = tables(db.dialect).users;
-    const invitationTable = tables(db.dialect).invitations;
+    const tables = identityTables(db.dialect);
+    const userTable = tables.users;
+    const invitationTable = tables.invitations;
+    const roleTable = tables.roles;
 
     yield* db.transaction((tx) =>
       Effect.gen(function* () {
+        const roleRows = yield* tx.query((q) =>
+          q.select({ id: roleTable.id }).from(roleTable).where(eq(roleTable.key, role)).limit(1),
+        );
+        if (roleRows.length === 0) return yield* Effect.fail(new RoleNotFound());
         const existing = yield* tx.query((q) =>
           q.select({ id: userTable.id }).from(userTable).where(eq(userTable.email, email)).limit(1),
         );
@@ -140,7 +118,7 @@ export function acceptInvitation(
   now: Date = new Date(),
 ): Effect.Effect<
   { user: UserView; sessionToken: string },
-  InvalidToken | InvalidUserInput | EmailTaken | DatabaseError
+  InvalidToken | InvalidUserInput | EmailTaken | RoleNotFound | DatabaseError
 > {
   return Effect.gen(function* () {
     const parsed = acceptInviteInput.safeParse(input);
@@ -150,7 +128,8 @@ export function acceptInvitation(
     }
     const { token, name, password } = parsed.data;
     const tokenHash = hashToken(token);
-    const invitationTable = tables(db.dialect).invitations;
+    const tables = identityTables(db.dialect);
+    const invitationTable = tables.invitations;
 
     const preRows = yield* db.read((q) =>
       q.select().from(invitationTable).where(eq(invitationTable.tokenHash, tokenHash)).limit(1),
@@ -166,8 +145,9 @@ export function acceptInvitation(
     const sessionTokenHash = hashToken(sessionToken);
     const sessionExpiresAt = new Date(now.getTime() + SESSION_TTL_MS);
 
-    const userTable = tables(db.dialect).users;
-    const sessionTable = tables(db.dialect).sessions;
+    const userTable = tables.users;
+    const sessionTable = tables.sessions;
+    const roleTable = tables.roles;
 
     const user = yield* db.transaction((tx) =>
       Effect.gen(function* () {
@@ -182,6 +162,14 @@ export function acceptInvitation(
         ) {
           return yield* Effect.fail(new InvalidToken());
         }
+        const roleRows = yield* tx.query((q) =>
+          q
+            .select({ id: roleTable.id })
+            .from(roleTable)
+            .where(eq(roleTable.key, current.role))
+            .limit(1),
+        );
+        if (roleRows.length === 0) return yield* Effect.fail(new RoleNotFound());
         const existing = yield* tx.query((q) =>
           q
             .select({ id: userTable.id })
@@ -248,9 +236,7 @@ export function acceptInvitation(
   });
 }
 
-const uuidSchema = z.uuid();
-
-/** Lists users with cursor pagination. Admin only. */
+/** Lists users with cursor pagination. Requires users.manage. */
 export function listUsers(
   db: Database,
   actor: Actor,
@@ -260,16 +246,16 @@ export function listUsers(
   Forbidden | InvalidUserInput | DatabaseError
 > {
   return Effect.gen(function* () {
-    yield* refuse(actor);
+    yield* authorize(actor, "users.manage");
     if (options.cursor !== undefined && !uuidSchema.safeParse(options.cursor).success) {
-      return yield* Effect.fail(new InvalidUserInput({ fields: ["cursor"] }));
+      return yield* invalid(["cursor"]);
     }
     const rawLimit =
       options.limit !== undefined && Number.isFinite(options.limit)
         ? options.limit
         : DEFAULT_LIST_LIMIT;
     const limit = Math.max(1, Math.min(MAX_LIST_LIMIT, Math.trunc(rawLimit)));
-    const userTable = tables(db.dialect).users;
+    const userTable = identityTables(db.dialect).users;
 
     const rows = yield* db.read((q) => {
       const base = q.select().from(userTable);
@@ -285,7 +271,7 @@ export function listUsers(
   });
 }
 
-/** Enables or disables a user account. Disabling revokes all active sessions and protects the last active admin. */
+/** Enables or disables a user account. Disabling revokes sessions and protects the last admin. */
 export function setUserStatus(
   db: Database,
   actor: Actor,
@@ -297,39 +283,25 @@ export function setUserStatus(
   Forbidden | InvalidUserInput | UserNotFound | LastAdmin | DatabaseError
 > {
   return Effect.gen(function* () {
-    yield* refuse(actor);
+    yield* authorize(actor, "users.manage");
     const parsed = userStatusInput.safeParse(status);
-    if (!parsed.success) {
-      return yield* Effect.fail(new InvalidUserInput({ fields: ["status"] }));
-    }
+    if (!parsed.success) return yield* invalid(["status"]);
     if (!uuidSchema.safeParse(userId).success) {
       return yield* Effect.fail(new UserNotFound());
     }
     const nextStatus = parsed.data;
-    const userTable = tables(db.dialect).users;
-    const sessionTable = tables(db.dialect).sessions;
+    const tables = identityTables(db.dialect);
+    const userTable = tables.users;
+    const sessionTable = tables.sessions;
 
     return yield* db.transaction((tx) =>
       Effect.gen(function* () {
+        yield* lockAdminInvariant(tx);
         const rows = yield* tx.query((q) =>
           q.select().from(userTable).where(eq(userTable.id, userId)).limit(1),
         );
         const target = rows[0];
-        if (!target) {
-          return yield* Effect.fail(new UserNotFound());
-        }
-        if (nextStatus === "disabled" && target.role === "admin" && target.status === "active") {
-          const activeAdmins = yield* tx.query((q) =>
-            q
-              .select({ id: userTable.id })
-              .from(userTable)
-              .where(and(eq(userTable.role, "admin"), eq(userTable.status, "active")))
-              .limit(2),
-          );
-          if (activeAdmins.length <= 1) {
-            return yield* Effect.fail(new LastAdmin());
-          }
-        }
+        if (!target) return yield* Effect.fail(new UserNotFound());
 
         yield* tx.query((q) =>
           q
@@ -339,6 +311,7 @@ export function setUserStatus(
         );
         if (nextStatus === "disabled") {
           yield* tx.query((q) => q.delete(sessionTable).where(eq(sessionTable.userId, userId)));
+          yield* assertAdminRemains(tx);
         }
 
         return toUserView({ ...target, status: nextStatus });
@@ -347,43 +320,31 @@ export function setUserStatus(
   });
 }
 
-/** Deletes a user and all of their sessions, reset tokens, and invitations. Refuses to delete the last active admin. */
+/** Deletes a user and all of their sessions, reset tokens, and invitations. */
 export function deleteUser(
   db: Database,
   actor: Actor,
   userId: string,
 ): Effect.Effect<void, Forbidden | UserNotFound | LastAdmin | DatabaseError> {
   return Effect.gen(function* () {
-    yield* refuse(actor);
+    yield* authorize(actor, "users.manage");
     if (!uuidSchema.safeParse(userId).success) {
       return yield* Effect.fail(new UserNotFound());
     }
-    const userTable = tables(db.dialect).users;
-    const sessionTable = tables(db.dialect).sessions;
-    const resetTable = tables(db.dialect).passwordResets;
-    const invitationTable = tables(db.dialect).invitations;
+    const tables = identityTables(db.dialect);
+    const userTable = tables.users;
+    const sessionTable = tables.sessions;
+    const resetTable = tables.passwordResets;
+    const invitationTable = tables.invitations;
 
     yield* db.transaction((tx) =>
       Effect.gen(function* () {
+        yield* lockAdminInvariant(tx);
         const rows = yield* tx.query((q) =>
           q.select().from(userTable).where(eq(userTable.id, userId)).limit(1),
         );
         const target = rows[0];
-        if (!target) {
-          return yield* Effect.fail(new UserNotFound());
-        }
-        if (target.role === "admin" && target.status === "active") {
-          const activeAdmins = yield* tx.query((q) =>
-            q
-              .select({ id: userTable.id })
-              .from(userTable)
-              .where(and(eq(userTable.role, "admin"), eq(userTable.status, "active")))
-              .limit(2),
-          );
-          if (activeAdmins.length <= 1) {
-            return yield* Effect.fail(new LastAdmin());
-          }
-        }
+        if (!target) return yield* Effect.fail(new UserNotFound());
 
         yield* tx.query((q) => q.delete(sessionTable).where(eq(sessionTable.userId, userId)));
         yield* tx.query((q) => q.delete(resetTable).where(eq(resetTable.userId, userId)));
@@ -391,6 +352,68 @@ export function deleteUser(
           q.delete(invitationTable).where(eq(invitationTable.email, target.email)),
         );
         yield* tx.query((q) => q.delete(userTable).where(eq(userTable.id, userId)));
+        yield* assertAdminRemains(tx);
+      }),
+    );
+  });
+}
+
+/** Changes a user's role and publishes RoleChanged in the same transaction. */
+export function setUserRole(
+  db: Database,
+  actor: Actor,
+  userId: string,
+  roleKey: unknown,
+  now: Date = new Date(),
+): Effect.Effect<
+  UserView,
+  Forbidden | InvalidUserInput | UserNotFound | RoleNotFound | LastAdmin | DatabaseError
+> {
+  return Effect.gen(function* () {
+    yield* authorize(actor, "users.manage");
+    if (!uuidSchema.safeParse(userId).success) {
+      return yield* Effect.fail(new UserNotFound());
+    }
+    const parsed = roleKeyInput.safeParse(roleKey);
+    if (!parsed.success) return yield* invalid(["role"]);
+    const nextRoleKey = parsed.data;
+    const tables = identityTables(db.dialect);
+    const userTable = tables.users;
+    const roleTable = tables.roles;
+
+    return yield* db.transaction((tx) =>
+      Effect.gen(function* () {
+        yield* lockAdminInvariant(tx);
+        const rows = yield* tx.query((q) =>
+          q.select().from(userTable).where(eq(userTable.id, userId)).limit(1),
+        );
+        const target = rows[0];
+        if (!target) return yield* Effect.fail(new UserNotFound());
+        const roleRows = yield* tx.query((q) =>
+          q
+            .select({ id: roleTable.id })
+            .from(roleTable)
+            .where(eq(roleTable.key, nextRoleKey))
+            .limit(1),
+        );
+        const role = roleRows[0];
+        if (!role) return yield* Effect.fail(new RoleNotFound());
+        if (target.role === nextRoleKey) return toUserView(target);
+
+        yield* tx.query((q) =>
+          q
+            .update(userTable)
+            .set({ role: nextRoleKey, updatedAt: now })
+            .where(eq(userTable.id, userId)),
+        );
+        yield* assertAdminRemains(tx);
+        yield* publish(tx, {
+          type: ROLE_CHANGED,
+          version: 1,
+          payload: { userId, roleId: role.id },
+          actorId: actor.userId ?? undefined,
+        });
+        return toUserView({ ...target, role: nextRoleKey });
       }),
     );
   });

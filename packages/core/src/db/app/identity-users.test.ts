@@ -1,29 +1,33 @@
 import { Effect, Exit } from "effect";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import {
+  type Actor,
   acceptInvitation,
+  BUILT_IN_ROLE_PERMISSIONS,
   deleteUser,
   ensureSetupCode,
   INVITE_TTL_MS,
   inviteUser,
   listUsers,
   login,
+  ROLES,
   resolveSession,
   setUserStatus,
   setupFirstAdmin,
 } from "../../identity/index.ts";
-import {
-  type Actor,
-  listJobs,
-  loadSecret,
-  MAIL_JOB,
-  ROLES,
-  saveMailSettings,
-} from "../../operations/index.ts";
+import { listJobs, loadSecret, MAIL_JOB, saveMailSettings } from "../../operations/index.ts";
 import { TARGETS, type Target, withDatabase } from "../testing/targets.ts";
 import type { Database } from "./database.ts";
 
-const admin: Actor = { role: "admin" };
+const admin: Actor = { userId: null, role: "admin", permissions: BUILT_IN_ROLE_PERMISSIONS.admin };
+const actorFor = (role: string): Actor => ({
+  userId: null,
+  role,
+  permissions:
+    role in BUILT_IN_ROLE_PERMISSIONS
+      ? BUILT_IN_ROLE_PERMISSIONS[role as keyof typeof BUILT_IN_ROLE_PERMISSIONS]
+      : [],
+});
 
 function failureTag<A, E extends { _tag: string }>(exit: Exit.Exit<A, E>): string | undefined {
   if (!Exit.isFailure(exit)) return undefined;
@@ -159,6 +163,7 @@ describe.each(TARGETS)("identity invitations and user management on $name", ({ c
         const disabled = yield* setUserStatus(db, admin, accepted.user.id, "disabled", start);
         expect(disabled.status).toBe("disabled");
         expect(yield* resolveSession(db, accepted.sessionToken, start)).toBeUndefined();
+
         const blockedLogin = yield* Effect.exit(
           login(db, { email: "editor@example.com", password: editorPass, ip: "10.0.0.1" }, start),
         );
@@ -207,7 +212,7 @@ describe.each(TARGETS)("identity invitations and user management on $name", ({ c
 
         for (const role of ROLES) {
           if (role === "admin") continue;
-          const actor: Actor = { role };
+          const actor = actorFor(role);
 
           expect(failureTag(yield* Effect.exit(listUsers(db, actor)))).toBe("Forbidden");
           expect(

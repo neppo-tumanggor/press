@@ -61,20 +61,20 @@ async function resolveActor(
       response: errorResponse(503, "unavailable", "Service is temporarily unavailable."),
     };
   }
-  if (!session.user) {
+  if (!session.user || !session.actor) {
     return {
       ok: false,
       response: errorResponse(401, "unauthorized", "Authentication is required."),
     };
   }
-  return { ok: true, actor: { role: session.user.role } };
+  return { ok: true, actor: session.actor };
 }
 
 function mapFailure(error: unknown): Response {
   if (error && typeof error === "object" && "_tag" in error) {
     const tag = (error as { _tag: unknown })._tag;
     if (tag === "Forbidden") {
-      return errorResponse(403, "forbidden", "Admin access is required.");
+      return errorResponse(403, "forbidden", "You do not have permission for this action.");
     }
     if (tag === "InvalidMailSettings" && "fields" in error && Array.isArray(error.fields)) {
       return errorResponse(
@@ -137,9 +137,6 @@ export async function putMailSettings(
   }
   const auth = await resolveActor(request, env, actorOverride);
   if (!auth.ok) return auth.response;
-  if (auth.actor.role !== "admin") {
-    return errorResponse(403, "forbidden", "Admin access is required.");
-  }
   const parsed = await readJson(request);
   if (!parsed.ok) {
     return errorResponse(400, "invalid_json", "Request body must be valid JSON.");
@@ -165,9 +162,6 @@ export async function postTestEmail(
   }
   const auth = await resolveActor(request, env, actorOverride);
   if (!auth.ok) return auth.response;
-  if (auth.actor.role !== "admin") {
-    return errorResponse(403, "forbidden", "Admin access is required.");
-  }
   const parsed = await readJson(request);
   if (!parsed.ok) {
     return errorResponse(400, "invalid_json", "Request body must be valid JSON.");

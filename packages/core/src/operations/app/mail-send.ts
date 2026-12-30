@@ -7,6 +7,7 @@ import {
   defineTables,
   type Transaction,
 } from "../../db/index.ts";
+import { type Actor, authorize, type Forbidden } from "../../identity/index.ts";
 import {
   jobs as pgJobs,
   emailSends as pgSends,
@@ -17,9 +18,7 @@ import {
   emailSends as sqliteSends,
   mailStatus as sqliteStatus,
 } from "../data/tables.sqlite.ts";
-import { type Actor, isAdmin } from "../domain/actor.ts";
 import {
-  Forbidden,
   type InvalidJob,
   InvalidMail,
   MailNotConfigured,
@@ -48,17 +47,13 @@ const tables = defineTables({
   pg: { emailSends: pgSends, jobs: pgJobs, mailStatus: pgStatus },
 });
 
-const SYSTEM = { role: "admin" as const };
+const SYSTEM: Actor = { userId: null, role: "admin", permissions: ["site.manage"] };
 
 const payload = z.object({
   to: z.string(),
   subject: z.string(),
   text: z.string(),
 });
-
-function refuse(actor: Actor): Effect.Effect<void, Forbidden> {
-  return isAdmin(actor) ? Effect.void : Effect.fail(new Forbidden());
-}
 
 /** Queues a message in the same transaction as the command that asked for it. */
 export function enqueueMail(
@@ -83,7 +78,7 @@ export function sendTestEmail(
   to: unknown,
 ): Effect.Effect<string, Forbidden | InvalidMail | MailNotConfigured | InvalidJob | DatabaseError> {
   return Effect.gen(function* () {
-    yield* refuse(actor);
+    yield* authorize(actor, "site.manage");
     const address = mailAddress.safeParse(to);
     if (!address.success) return yield* Effect.fail(new InvalidMail({ fields: ["to"] }));
     const settings = yield* readMailSettings(db, actor);
@@ -99,7 +94,7 @@ export function readMailStatus(
   actor: Actor,
 ): Effect.Effect<MailStatus | undefined, Forbidden | DatabaseError> {
   return Effect.gen(function* () {
-    yield* refuse(actor);
+    yield* authorize(actor, "site.manage");
     const table = tables(db.dialect).mailStatus;
     const rows = yield* db.read((q) =>
       q.select().from(table).where(eq(table.id, "current")).limit(1),

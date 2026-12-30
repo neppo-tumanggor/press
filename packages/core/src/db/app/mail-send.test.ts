@@ -1,5 +1,6 @@
 import { Effect, Exit } from "effect";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { type Actor, BUILT_IN_ROLE_PERMISSIONS } from "../../identity/index.ts";
 import {
   enqueueMail,
   listJobs,
@@ -16,7 +17,7 @@ import type { Database } from "./database.ts";
 
 const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const admin = { role: "admin" as const };
+const admin: Actor = { userId: null, role: "admin", permissions: BUILT_IN_ROLE_PERMISSIONS.admin };
 const password = "mail-secret-value";
 const settingsFor = (port: number) => ({
   host: "127.0.0.1",

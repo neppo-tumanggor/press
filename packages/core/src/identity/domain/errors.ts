@@ -66,3 +66,40 @@ export class UserNotFound extends Data.TaggedError("UserNotFound")<Record<never,
     return "The user was not found";
   }
 }
+
+/** The caller is not allowed to do this. */
+export class Forbidden extends Data.TaggedError("Forbidden")<Record<never, never>> {
+  override get message(): string {
+    return "This action is not allowed";
+  }
+}
+
+/** The requested role does not exist. */
+export class RoleNotFound extends Data.TaggedError("RoleNotFound")<Record<never, never>> {
+  override get message(): string {
+    return "The role was not found";
+  }
+}
+
+/** A built-in role cannot be changed or deleted. */
+export class BuiltInRoleImmutable extends Data.TaggedError("BuiltInRoleImmutable")<
+  Record<never, never>
+> {
+  override get message(): string {
+    return "Built-in roles cannot be changed or deleted";
+  }
+}
+
+/** A role name is already in use. */
+export class RoleNameTaken extends Data.TaggedError("RoleNameTaken")<Record<never, never>> {
+  override get message(): string {
+    return "A role with this name already exists";
+  }
+}
+
+/** A role is still referenced by a user or a pending invitation. */
+export class RoleInUse extends Data.TaggedError("RoleInUse")<Record<never, never>> {
+  override get message(): string {
+    return "The role is still in use";
+  }
+}

@@ -57,6 +57,13 @@ test("login and users pages meet WCAG 2.2 AA in light and dark mode", async ({ p
   await page.getByLabel("Dark").check();
   await expectNoViolations(page);
 
+  await page.goto("/_press/roles");
+  await expect(page.getByRole("heading", { level: 1, name: "Roles" })).toBeVisible();
+  await page.getByLabel("Light").check();
+  await expectNoViolations(page);
+  await page.getByLabel("Dark").check();
+  await expectNoViolations(page);
+
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/_press\/login$/);
   await page.getByLabel("Light").check();

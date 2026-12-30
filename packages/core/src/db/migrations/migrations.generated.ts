@@ -65,6 +65,20 @@ export const MIGRATIONS: Record<"sqlite" | "postgres", Migration[]> = {
         "\nCREATE TABLE `users` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`email` text NOT NULL,\n\t`name` text NOT NULL,\n\t`password_hash` text NOT NULL,\n\t`role` text NOT NULL,\n\t`status` text NOT NULL,\n\t`locale` text NOT NULL,\n\t`created_at` integer NOT NULL,\n\t`updated_at` integer NOT NULL\n);\n",
         "\nCREATE UNIQUE INDEX `users_email_unique` ON `users` (`email`);"
       ]
+    },
+    {
+      "name": "0006_stiff_tony_stark",
+      "hash": "a9379ddaab20ec0767503c24a9e1f6277bb85f5b404d971ab93cf4f5fe23f3d2",
+      "statements": [
+        "CREATE TABLE `role_permissions` (\n\t`role_id` text NOT NULL,\n\t`permission` text NOT NULL,\n\tPRIMARY KEY(`role_id`, `permission`)\n);\n",
+        "\nCREATE INDEX `role_permissions_permission` ON `role_permissions` (`permission`);",
+        "\nCREATE TABLE `roles` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`key` text NOT NULL,\n\t`name` text NOT NULL,\n\t`name_key` text NOT NULL,\n\t`description` text,\n\t`is_built_in` integer NOT NULL,\n\t`created_at` integer NOT NULL,\n\t`updated_at` integer NOT NULL\n);\n",
+        "\nCREATE UNIQUE INDEX `roles_key_unique` ON `roles` (`key`);",
+        "\nCREATE UNIQUE INDEX `roles_name_key_unique` ON `roles` (`name_key`);",
+        "\nCREATE INDEX `users_status_role` ON `users` (`status`,`role`);",
+        "\nINSERT INTO `roles` (`id`,`key`,`name`,`name_key`,`description`,`is_built_in`,`created_at`,`updated_at`) VALUES\n\t('01900000-0000-7000-8000-000000000001','admin','Admin','admin',NULL,1,0,0),\n\t('01900000-0000-7000-8000-000000000002','designer','Designer','designer',NULL,1,0,0),\n\t('01900000-0000-7000-8000-000000000003','editor','Editor','editor',NULL,1,0,0),\n\t('01900000-0000-7000-8000-000000000004','author','Author','author',NULL,1,0,0);",
+        "\nINSERT INTO `role_permissions` (`role_id`,`permission`) VALUES\n\t('01900000-0000-7000-8000-000000000001','users.manage'),\n\t('01900000-0000-7000-8000-000000000001','site.manage'),\n\t('01900000-0000-7000-8000-000000000001','extensions.manage'),\n\t('01900000-0000-7000-8000-000000000001','design.manage'),\n\t('01900000-0000-7000-8000-000000000001','content.types.manage'),\n\t('01900000-0000-7000-8000-000000000001','content.write'),\n\t('01900000-0000-7000-8000-000000000001','content.write.own'),\n\t('01900000-0000-7000-8000-000000000001','content.publish'),\n\t('01900000-0000-7000-8000-000000000001','content.publish.own'),\n\t('01900000-0000-7000-8000-000000000001','media.manage'),\n\t('01900000-0000-7000-8000-000000000001','engagement.moderate'),\n\t('01900000-0000-7000-8000-000000000001','insights.read'),\n\t('01900000-0000-7000-8000-000000000001','audit.read'),\n\t('01900000-0000-7000-8000-000000000002','design.manage'),\n\t('01900000-0000-7000-8000-000000000002','content.write'),\n\t('01900000-0000-7000-8000-000000000002','content.publish'),\n\t('01900000-0000-7000-8000-000000000002','media.manage'),\n\t('01900000-0000-7000-8000-000000000003','content.write'),\n\t('01900000-0000-7000-8000-000000000003','content.publish'),\n\t('01900000-0000-7000-8000-000000000003','media.manage'),\n\t('01900000-0000-7000-8000-000000000003','engagement.moderate'),\n\t('01900000-0000-7000-8000-000000000004','content.write.own'),\n\t('01900000-0000-7000-8000-000000000004','content.publish.own'),\n\t('01900000-0000-7000-8000-000000000004','media.manage');"
+      ]
     }
   ],
   "postgres": [
@@ -129,6 +143,20 @@ export const MIGRATIONS: Record<"sqlite" | "postgres", Migration[]> = {
         "\nCREATE UNIQUE INDEX \"sessions_token_hash_unique\" ON \"sessions\" USING btree (\"token_hash\");",
         "\nCREATE INDEX \"sessions_user_id\" ON \"sessions\" USING btree (\"user_id\");",
         "\nCREATE UNIQUE INDEX \"users_email_unique\" ON \"users\" USING btree (\"email\");"
+      ]
+    },
+    {
+      "name": "0006_concerned_silverclaw",
+      "hash": "3cf4a776a5204f0a9471e1c3052af6ada9abbe9af332c28f6e84ea461082c440",
+      "statements": [
+        "CREATE TABLE \"role_permissions\" (\n\t\"role_id\" uuid NOT NULL,\n\t\"permission\" text NOT NULL,\n\tCONSTRAINT \"role_permissions_role_id_permission_pk\" PRIMARY KEY(\"role_id\",\"permission\")\n);\n",
+        "\nCREATE TABLE \"roles\" (\n\t\"id\" uuid PRIMARY KEY NOT NULL,\n\t\"key\" text NOT NULL,\n\t\"name\" text NOT NULL,\n\t\"name_key\" text NOT NULL,\n\t\"description\" text,\n\t\"is_built_in\" boolean NOT NULL,\n\t\"created_at\" timestamp (3) with time zone NOT NULL,\n\t\"updated_at\" timestamp (3) with time zone NOT NULL\n);\n",
+        "\nCREATE INDEX \"role_permissions_permission\" ON \"role_permissions\" USING btree (\"permission\");",
+        "\nCREATE UNIQUE INDEX \"roles_key_unique\" ON \"roles\" USING btree (\"key\");",
+        "\nCREATE UNIQUE INDEX \"roles_name_key_unique\" ON \"roles\" USING btree (\"name_key\");",
+        "\nCREATE INDEX \"users_status_role\" ON \"users\" USING btree (\"status\",\"role\");",
+        "\nINSERT INTO \"roles\" (\"id\",\"key\",\"name\",\"name_key\",\"description\",\"is_built_in\",\"created_at\",\"updated_at\") VALUES\n\t('01900000-0000-7000-8000-000000000001','admin','Admin','admin',NULL,true,'1970-01-01T00:00:00.000Z','1970-01-01T00:00:00.000Z'),\n\t('01900000-0000-7000-8000-000000000002','designer','Designer','designer',NULL,true,'1970-01-01T00:00:00.000Z','1970-01-01T00:00:00.000Z'),\n\t('01900000-0000-7000-8000-000000000003','editor','Editor','editor',NULL,true,'1970-01-01T00:00:00.000Z','1970-01-01T00:00:00.000Z'),\n\t('01900000-0000-7000-8000-000000000004','author','Author','author',NULL,true,'1970-01-01T00:00:00.000Z','1970-01-01T00:00:00.000Z');",
+        "\nINSERT INTO \"role_permissions\" (\"role_id\",\"permission\") VALUES\n\t('01900000-0000-7000-8000-000000000001','users.manage'),\n\t('01900000-0000-7000-8000-000000000001','site.manage'),\n\t('01900000-0000-7000-8000-000000000001','extensions.manage'),\n\t('01900000-0000-7000-8000-000000000001','design.manage'),\n\t('01900000-0000-7000-8000-000000000001','content.types.manage'),\n\t('01900000-0000-7000-8000-000000000001','content.write'),\n\t('01900000-0000-7000-8000-000000000001','content.write.own'),\n\t('01900000-0000-7000-8000-000000000001','content.publish'),\n\t('01900000-0000-7000-8000-000000000001','content.publish.own'),\n\t('01900000-0000-7000-8000-000000000001','media.manage'),\n\t('01900000-0000-7000-8000-000000000001','engagement.moderate'),\n\t('01900000-0000-7000-8000-000000000001','insights.read'),\n\t('01900000-0000-7000-8000-000000000001','audit.read'),\n\t('01900000-0000-7000-8000-000000000002','design.manage'),\n\t('01900000-0000-7000-8000-000000000002','content.write'),\n\t('01900000-0000-7000-8000-000000000002','content.publish'),\n\t('01900000-0000-7000-8000-000000000002','media.manage'),\n\t('01900000-0000-7000-8000-000000000003','content.write'),\n\t('01900000-0000-7000-8000-000000000003','content.publish'),\n\t('01900000-0000-7000-8000-000000000003','media.manage'),\n\t('01900000-0000-7000-8000-000000000003','engagement.moderate'),\n\t('01900000-0000-7000-8000-000000000004','content.write.own'),\n\t('01900000-0000-7000-8000-000000000004','content.publish.own'),\n\t('01900000-0000-7000-8000-000000000004','media.manage');"
       ]
     }
   ]

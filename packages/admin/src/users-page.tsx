@@ -16,38 +16,61 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
-import { ApiError, requestJson } from "./api-client.ts";
+import { ApiError, requestJson, requestJsonList } from "./api-client.ts";
 import { DashboardShell } from "./dashboard.tsx";
 import { PanelBoundary } from "./panel-boundary.tsx";
 import styles from "./users-page.module.css";
 
-type BuiltInRole = "admin" | "designer" | "editor" | "author";
+interface RoleDto {
+  id: string;
+  key: string;
+  name: string;
+  builtIn: boolean;
+  permissions: string[];
+}
 
 interface UserDto {
   id: string;
   email: string;
   name: string;
-  role: BuiltInRole;
+  role: string;
   status: "active" | "disabled";
 }
 
-function roleLabel(role: BuiltInRole, locale: Locale): string {
-  if (role === "admin") return m.users_role_admin({}, { locale });
-  if (role === "designer") return m.users_role_designer({}, { locale });
-  if (role === "editor") return m.users_role_editor({}, { locale });
-  return m.users_role_author({}, { locale });
+const FALLBACK_ROLES: RoleDto[] = [
+  { id: "admin", key: "admin", name: "Admin", builtIn: true, permissions: [] },
+  { id: "designer", key: "designer", name: "Designer", builtIn: true, permissions: [] },
+  { id: "editor", key: "editor", name: "Editor", builtIn: true, permissions: [] },
+  { id: "author", key: "author", name: "Author", builtIn: true, permissions: [] },
+];
+
+function roleLabel(role: RoleDto, locale: Locale): string {
+  if (role.builtIn) {
+    if (role.key === "admin") return m.users_role_admin({}, { locale });
+    if (role.key === "designer") return m.users_role_designer({}, { locale });
+    if (role.key === "editor") return m.users_role_editor({}, { locale });
+    if (role.key === "author") return m.users_role_author({}, { locale });
+  }
+  return role.name;
 }
 
 function UsersContent({ locale }: { locale: Locale }) {
   const queryClient = useQueryClient();
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState<BuiltInRole>("editor");
+  const [role, setRole] = useState("editor");
   const [actionError, setActionError] = useState<string | undefined>(undefined);
 
   const usersQuery = useQuery({
     queryKey: ["users"],
     queryFn: () => requestJson<{ items: UserDto[] }>("/_press/api/users"),
   });
+
+  const rolesQuery = useQuery({
+    queryKey: ["roles"],
+    queryFn: () => requestJsonList<RoleDto>("/_press/api/roles"),
+  });
+
+  const roles = rolesQuery.data ?? FALLBACK_ROLES;
 
   const inviteMutation = useMutation({
     mutationFn: () =>
@@ -78,6 +101,22 @@ function UsersContent({ locale }: { locale: Locale }) {
     },
   });
 
+  const roleMutation = useMutation({
+    mutationFn: ({ id, nextRole }: { id: string; nextRole: string }) =>
+      requestJson<{ user: UserDto }>(`/_press/api/users/${encodeURIComponent(id)}/role`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ role: nextRole }),
+      }),
+    onSuccess: () => {
+      setActionError(undefined);
+      void queryClient.invalidateQueries({ queryKey: ["users"] });
+    },
+    onError: (error) => {
+      setActionError(error instanceof ApiError ? error.code : "unavailable");
+    },
+  });
+
   const deleteMutation = useMutation({
     mutationFn: (id: string) =>
       requestJson<void>(`/_press/api/users/${encodeURIComponent(id)}`, { method: "DELETE" }),
@@ -97,6 +136,9 @@ function UsersContent({ locale }: { locale: Locale }) {
 
   const inviteErrorCode =
     inviteMutation.error instanceof ApiError ? inviteMutation.error.code : undefined;
+  const roleByKey = new Map(roles.map((item) => [item.key, item]));
+  const roleFor = (key: string): RoleDto =>
+    roleByKey.get(key) ?? { id: key, key, name: key, builtIn: false, permissions: [] };
 
   return (
     <div className={styles.column}>
@@ -119,12 +161,13 @@ function UsersContent({ locale }: { locale: Locale }) {
                 name="role"
                 className={styles.select}
                 value={role}
-                onChange={(e) => setRole(e.target.value as BuiltInRole)}
+                onChange={(e) => setRole(e.target.value)}
               >
-                <option value="admin">{m.users_role_admin({}, { locale })}</option>
-                <option value="designer">{m.users_role_designer({}, { locale })}</option>
-                <option value="editor">{m.users_role_editor({}, { locale })}</option>
-                <option value="author">{m.users_role_author({}, { locale })}</option>
+                {roles.map((item) => (
+                  <option key={item.key} value={item.key}>
+                    {roleLabel(item, locale)}
+                  </option>
+                ))}
               </select>
             </div>
             <div className={styles.actions}>
@@ -143,7 +186,9 @@ function UsersContent({ locale }: { locale: Locale }) {
                   ? m.users_error_mail_not_configured({}, { locale })
                   : inviteErrorCode === "email_taken"
                     ? m.users_error_email_taken({}, { locale })
-                    : m.users_error_action({}, { locale })}
+                    : inviteErrorCode === "forbidden"
+                      ? m.users_error_forbidden({}, { locale })
+                      : m.users_error_action({}, { locale })}
               </p>
             ) : null}
           </form>
@@ -156,7 +201,11 @@ function UsersContent({ locale }: { locale: Locale }) {
             <p className={styles.error} role="alert">
               {actionError === "last_admin"
                 ? m.users_error_last_admin({}, { locale })
-                : m.users_error_action({}, { locale })}
+                : actionError === "role_in_use"
+                  ? m.users_error_role_in_use({}, { locale })
+                  : actionError === "forbidden"
+                    ? m.users_error_forbidden({}, { locale })
+                    : m.users_error_action({}, { locale })}
             </p>
           ) : null}
           {usersQuery.isLoading ? (
@@ -173,13 +222,28 @@ function UsersContent({ locale }: { locale: Locale }) {
                   <div className={styles.meta}>
                     <p className={styles.name}>{user.name}</p>
                     <p className={styles.detail}>
-                      {user.email} · {roleLabel(user.role, locale)} ·{" "}
+                      {user.email} · {roleLabel(roleFor(user.role), locale)} ·{" "}
                       {user.status === "active"
                         ? m.users_status_active({}, { locale })
                         : m.users_status_disabled({}, { locale })}
                     </p>
                   </div>
                   <div className={styles.actions}>
+                    <select
+                      className={styles.select}
+                      aria-label={`${m.users_change_role({}, { locale })}: ${user.name}`}
+                      value={user.role}
+                      disabled={roleMutation.isPending}
+                      onChange={(e) =>
+                        roleMutation.mutate({ id: user.id, nextRole: e.target.value })
+                      }
+                    >
+                      {roles.map((item) => (
+                        <option key={item.key} value={item.key}>
+                          {roleLabel(item, locale)}
+                        </option>
+                      ))}
+                    </select>
                     <Button
                       type="button"
                       variant="secondary"
@@ -214,7 +278,15 @@ function UsersContent({ locale }: { locale: Locale }) {
   );
 }
 
-export function UsersPage({ locale = "en", theme = "system" }: { locale?: Locale; theme?: Theme }) {
+export function UsersPage({
+  locale = "en",
+  theme = "system",
+  permissions,
+}: {
+  locale?: Locale;
+  theme?: Theme;
+  permissions?: readonly string[];
+}) {
   const [queryClient] = useState(
     () => new QueryClient({ defaultOptions: { queries: { retry: false } } }),
   );
@@ -225,6 +297,7 @@ export function UsersPage({ locale = "en", theme = "system" }: { locale?: Locale
         locale={locale}
         theme={theme}
         currentPath="/_press/users"
+        permissions={permissions}
         title={(activeLocale) => m.users_title({}, { locale: activeLocale })}
       >
         {(activeLocale) => <UsersContent locale={activeLocale} />}

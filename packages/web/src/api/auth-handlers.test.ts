@@ -5,9 +5,13 @@ import { listJobs, migrateSite, openDatabase, prepareSetupCode, readConfig } fro
 import { Effect } from "effect";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import {
+  deleteRoleHandler,
   deleteUserHandler,
   getAuthSession,
+  getRolesList,
   getUsersList,
+  patchRole,
+  patchUserRole,
   patchUserStatus,
   postAuthLogin,
   postAuthLogout,
@@ -15,6 +19,7 @@ import {
   postInviteAccept,
   postPasswordResetConfirm,
   postPasswordResetRequest,
+  postRole,
   postUsersInvite,
 } from "./auth-handlers.ts";
 import { getMailSettings, putMailSettings } from "./mail-handlers.ts";
@@ -34,8 +39,22 @@ beforeEach(async () => {
   expect(await migrateSite(env)).toBeUndefined();
 });
 
+async function removeTempDir(dir: string): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    Bun.gc(true);
+    try {
+      await rm(dir, { recursive: true, force: true });
+      return;
+    } catch (error) {
+      const code = (error as { code?: string }).code;
+      if (code !== "EBUSY" || attempt >= 20) throw error;
+      await Bun.sleep(25);
+    }
+  }
+}
+
 afterEach(async () => {
-  if (dataDir) await rm(dataDir, { recursive: true, force: true });
+  if (dataDir) await removeTempDir(dataDir);
 });
 
 test("redirects to setup before init, creates first admin with cookie, enforces CSRF, and protects APIs", async () => {
@@ -52,7 +71,7 @@ test("redirects to setup before init, creates first admin with cookie, enforces 
     new Request("http://localhost/_press/api/auth/session"),
     env,
   );
-  expect(await sessionBefore.json()).toEqual({ initialized: false, user: null });
+  expect(await sessionBefore.json()).toEqual({ initialized: false, user: null, permissions: [] });
 
   const setup = await prepareSetupCode(env);
   expect("error" in setup).toBe(false);
@@ -205,7 +224,7 @@ test("invites an editor, rejects editor on admin APIs with 403, and allows admin
   const editorCookie = cookiePair(accepted);
   const editorBody = (await accepted.json()) as { user: { id: string } };
 
-  // Editor is rejected with 403 on admin-only user and mail APIs.
+  // Editor is rejected with 403 on admin-only user and mail APIs and pages.
   expect(
     (
       await getUsersList(
@@ -214,6 +233,22 @@ test("invites an editor, rejects editor on admin APIs with 403, and allows admin
       )
     ).status,
   ).toBe(403);
+  expect(
+    (
+      await getRolesList(
+        new Request("http://localhost/_press/api/roles", { headers: { cookie: editorCookie } }),
+        env,
+      )
+    ).status,
+  ).toBe(403);
+  for (const page of ["/_press/users", "/_press/roles", "/_press/settings/email"]) {
+    const denied = await resolveDashboardRedirect(
+      page,
+      new Request(`http://localhost${page}`, { headers: { cookie: editorCookie } }),
+      env,
+    );
+    expect(denied?.status).toBe(403);
+  }
   expect(
     (
       await getMailSettings(
@@ -233,6 +268,58 @@ test("invites an editor, rejects editor on admin APIs with 403, and allows admin
   expect(listed.status).toBe(200);
   const listBody = (await listed.json()) as { items: { id: string }[] };
   expect(listBody.items).toHaveLength(2);
+
+  const customRole = await postRole(
+    new Request("http://localhost/_press/api/roles", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        cookie: adminCookie,
+        origin: "http://localhost",
+      },
+      body: JSON.stringify({
+        name: "Site manager",
+        permissions: ["users.manage", "site.manage"],
+      }),
+    }),
+    env,
+  );
+  expect(customRole.status).toBe(201);
+  const customKey = ((await customRole.json()) as { role: { key: string } }).role.key;
+  const roleChanged = await patchUserRole(
+    new Request(`http://localhost/_press/api/users/${editorBody.user.id}/role`, {
+      method: "PATCH",
+      headers: {
+        "content-type": "application/json",
+        cookie: adminCookie,
+        origin: "http://localhost",
+      },
+      body: JSON.stringify({ role: customKey }),
+    }),
+    editorBody.user.id,
+    env,
+  );
+  expect(roleChanged.status).toBe(200);
+  expect(((await roleChanged.json()) as { user: { role: string } }).user.role).toBe(customKey);
+  // The existing session reflects the new role immediately without signing in again.
+  expect(
+    (
+      await getUsersList(
+        new Request("http://localhost/_press/api/users", { headers: { cookie: editorCookie } }),
+        env,
+      )
+    ).status,
+  ).toBe(200);
+  expect(
+    (
+      await getMailSettings(
+        new Request("http://localhost/_press/api/settings/email", {
+          headers: { cookie: editorCookie },
+        }),
+        env,
+      )
+    ).status,
+  ).toBe(200);
 
   const disabled = await patchUserStatus(
     new Request(`http://localhost/_press/api/users/${editorBody.user.id}/status`, {
@@ -341,4 +428,122 @@ test("fails closed with 503 on DB error, sets Secure cookie on HTTPS, ignores un
     env,
   );
   expect(resetConfirm.status).toBe(200);
+});
+
+test("manages custom roles through the API and guards roles pages", async () => {
+  const unauth = await getRolesList(new Request("http://localhost/_press/api/roles"), env);
+  expect(unauth.status).toBe(401);
+
+  const setup = await prepareSetupCode(env);
+  const code = !("error" in setup) ? (setup.code ?? "") : "";
+  const created = await postAuthSetup(
+    new Request("http://localhost/_press/api/auth/setup", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "http://localhost" },
+      body: JSON.stringify({
+        code,
+        email: "owner@example.com",
+        name: "Owner",
+        password: "owner-passphrase-zeta",
+      }),
+    }),
+    env,
+  );
+  const adminCookie = cookiePair(created);
+  const headers = {
+    "content-type": "application/json",
+    cookie: adminCookie,
+    origin: "http://localhost",
+  };
+
+  expect(
+    await resolveDashboardRedirect(
+      "/_press/roles",
+      new Request("http://localhost/_press/roles", { headers: { cookie: adminCookie } }),
+      env,
+    ),
+  ).toBeUndefined();
+
+  const roleRes = await postRole(
+    new Request("http://localhost/_press/api/roles", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ name: "Reviewer", permissions: ["content.write.own"] }),
+    }),
+    env,
+  );
+  expect(roleRes.status).toBe(201);
+  const createdBody = (await roleRes.json()) as { role: { id: string; key: string; name: string } };
+  expect(createdBody.role.name).toBe("Reviewer");
+
+  const duplicate = await postRole(
+    new Request("http://localhost/_press/api/roles", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ name: "reviewer", permissions: ["media.manage"] }),
+    }),
+    env,
+  );
+  expect(duplicate.status).toBe(409);
+  expect(((await duplicate.json()) as { error: { code: string } }).error.code).toBe(
+    "role_name_taken",
+  );
+
+  const list = await getRolesList(
+    new Request("http://localhost/_press/api/roles", { headers: { cookie: adminCookie } }),
+    env,
+  );
+  expect(list.status).toBe(200);
+  const listBody = (await list.json()) as { items: { id: string; key: string; name: string }[] };
+  expect(listBody.items).toHaveLength(5);
+  const builtIn = listBody.items.find((role) => role.key === "admin");
+  expect(builtIn).toBeDefined();
+
+  const update = await patchRole(
+    new Request(`http://localhost/_press/api/roles/${createdBody.role.id}`, {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({ name: "Reviewer 2", permissions: ["media.manage"] }),
+    }),
+    createdBody.role.id,
+    env,
+  );
+  expect(update.status).toBe(200);
+  expect(((await update.json()) as { role: { name: string } }).role.name).toBe("Reviewer 2");
+
+  const builtInUpdate = await patchRole(
+    new Request(`http://localhost/_press/api/roles/${builtIn?.id ?? ""}`, {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({ name: "Nope" }),
+    }),
+    builtIn?.id ?? "",
+    env,
+  );
+  expect(builtInUpdate.status).toBe(409);
+  expect(((await builtInUpdate.json()) as { error: { code: string } }).error.code).toBe(
+    "built_in_role_immutable",
+  );
+
+  const removed = await deleteRoleHandler(
+    new Request(`http://localhost/_press/api/roles/${createdBody.role.id}`, {
+      method: "DELETE",
+      headers: { cookie: adminCookie, origin: "http://localhost" },
+    }),
+    createdBody.role.id,
+    env,
+  );
+  expect(removed.status).toBe(204);
+
+  // Unused user-role route rejects an unknown role for a nonexistent user first.
+  const unknownUser = await patchUserRole(
+    new Request("http://localhost/_press/api/users/not-a-uuid/role", {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({ role: "editor" }),
+    }),
+    "not-a-uuid",
+    env,
+  );
+  expect(unknownUser.status).toBe(404);
 });

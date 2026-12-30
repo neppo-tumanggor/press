@@ -21,7 +21,6 @@ import {
 } from "../data/tables.sqlite.ts";
 import { AlreadyInitialized, InvalidSetupCode, InvalidUserInput } from "../domain/errors.ts";
 import {
-  isBuiltInRole,
   isUserLocale,
   normalizeSetupCode,
   SESSION_TTL_MS,
@@ -57,7 +56,7 @@ export function toUserView(row: {
     id: row.id,
     email: row.email,
     name: row.name,
-    role: isBuiltInRole(row.role) ? row.role : "author",
+    role: row.role,
     status: row.status === "disabled" ? "disabled" : "active",
     locale: isUserLocale(row.locale) ? row.locale : "en",
     createdAt: row.createdAt,
