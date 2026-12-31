@@ -97,6 +97,16 @@ test("ProfilePage sets up two-factor verification and shows recovery codes once"
     expect(screen.getByText("Save these codes now. They will not be shown again.")).toBeTruthy();
   });
   expect(screen.getByText("ABCDE-FGHI0")).toBeTruthy();
+
+  const createObjectUrl = vi.fn(() => "blob:test");
+  const revokeObjectUrl = vi.fn();
+  Object.assign(URL, { createObjectURL: createObjectUrl, revokeObjectURL: revokeObjectUrl });
+  const clickSpy = vi
+    .spyOn(HTMLAnchorElement.prototype, "click")
+    .mockImplementation(() => undefined);
+  await user.click(screen.getByRole("button", { name: "Download codes" }));
+  expect(createObjectUrl).toHaveBeenCalledTimes(1);
+  expect(clickSpy).toHaveBeenCalledTimes(1);
 });
 
 test("SecuritySettingsPage saves the site-wide requirement and Dashboard shows the admin reminder", async () => {

@@ -124,6 +124,9 @@ describe.each(TARGETS)("identity two-factor on $name", ({ create }) => {
         );
         expect(failureTag(expired)).toBe("InvalidTwoFactorChallenge");
         expect((yield* getTwoFactorStatus(db, user.id)).enabled).toBe(false);
+        expect((yield* Effect.promise(() => target.rows("SELECT id FROM two_factor"))).length).toBe(
+          0,
+        );
 
         yield* beginTwoFactorSetup(db, user.id, { password: PASSWORD }, KEY, now);
         const wrongPassword = yield* Effect.exit(
@@ -419,6 +422,47 @@ describe.each(TARGETS)("identity two-factor on $name", ({ create }) => {
     );
   });
 
+  test("allows only one concurrent setup confirmation and keeps ten recovery codes", async () => {
+    const now = new Date("2026-12-30T00:00:00.000Z");
+    await run((db) =>
+      Effect.gen(function* () {
+        const user = yield* Effect.promise(() => createAdmin(db, now));
+        const setup = yield* beginTwoFactorSetup(db, user.id, { password: PASSWORD }, KEY, now);
+        const code = totpCode(setup.secret, totpStep(now) + 1);
+        const outcomes = yield* Effect.all(
+          [
+            Effect.exit(
+              confirmTwoFactorSetup(
+                db,
+                { userId: user.id, code },
+                KEY,
+                new Date(now.getTime() + 31_000),
+                "session",
+              ),
+            ),
+            Effect.exit(
+              confirmTwoFactorSetup(
+                db,
+                { userId: user.id, code },
+                KEY,
+                new Date(now.getTime() + 31_000),
+                "session",
+              ),
+            ),
+          ],
+          { concurrency: "unbounded" },
+        );
+        expect(outcomes.filter((outcome) => Exit.isSuccess(outcome))).toHaveLength(1);
+        const failure = outcomes.find((outcome) => Exit.isFailure(outcome));
+        expect(failure ? failureTag(failure) : "success").toBe("TwoFactorAlreadyEnabled");
+        expect(
+          (yield* Effect.promise(() => target.rows("SELECT id FROM two_factor_recovery_codes")))
+            .length,
+        ).toBe(10);
+      }),
+    );
+  });
+
   test("consumes a TOTP step only once when two requests arrive together", async () => {
     const now = new Date("2026-12-30T00:00:00.000Z");
     await run((db) =>
@@ -587,6 +631,18 @@ describe.each(TARGETS)("identity two-factor on $name", ({ create }) => {
           new Date(later.getTime() + 31_000),
         );
         expect(other.sessionToken).not.toBe(session.sessionToken);
+
+        const replayedForDisable = yield* Effect.exit(
+          disableTwoFactor(
+            db,
+            user.id,
+            { password: PASSWORD, method: "totp", code: totpCode(secret, totpStep(later)) },
+            KEY,
+            later,
+            session.sessionToken,
+          ),
+        );
+        expect(failureTag(replayedForDisable)).toBe("InvalidTwoFactorCode");
 
         const wrong = yield* Effect.exit(
           disableTwoFactor(

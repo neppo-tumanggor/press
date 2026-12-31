@@ -355,6 +355,36 @@ test("enables, logs in, recovers, disables, and protects all two-factor API rout
   expect(disabled.status).toBe(204);
 });
 
+test("clears a stale two-factor cookie when setup, status, or confirm rejects the challenge", async () => {
+  const staleCookie = "press_2fa=stale-token";
+  const statusRes = await getTwoFactorStatusHandler(
+    new Request("http://localhost/_press/api/auth/two-factor", {
+      headers: { cookie: staleCookie },
+    }),
+    env,
+  );
+  expect(statusRes.status).toBe(401);
+  expect(cookiesOf(statusRes).some((cookie) => cookie.startsWith("press_2fa=;"))).toBe(true);
+
+  const setupRes = await postTwoFactorSetup(
+    jsonRequest("http://localhost/_press/api/auth/two-factor/setup", {}, { cookie: staleCookie }),
+    env,
+  );
+  expect(setupRes.status).toBe(401);
+  expect(cookiesOf(setupRes).some((cookie) => cookie.startsWith("press_2fa=;"))).toBe(true);
+
+  const confirmRes = await postTwoFactorConfirm(
+    jsonRequest(
+      "http://localhost/_press/api/auth/two-factor/confirm",
+      { code: "123456" },
+      { cookie: staleCookie },
+    ),
+    env,
+  );
+  expect(confirmRes.status).toBe(401);
+  expect(cookiesOf(confirmRes).some((cookie) => cookie.startsWith("press_2fa=;"))).toBe(true);
+});
+
 test("enforces the site policy for existing and new sessions, redirects pages, and gates APIs", async () => {
   const { cookie: adminCookie } = await createAdmin();
   const saveMail = await putMailSettings(

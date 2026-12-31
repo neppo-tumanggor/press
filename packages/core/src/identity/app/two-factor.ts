@@ -581,6 +581,12 @@ export function verifyTwoFactor(
           );
           return { kind: "invalid_challenge" } satisfies Outcome;
         }
+        yield* tx.query((q) =>
+          q
+            .update(identity.users)
+            .set({ updatedAt: sql`${identity.users.updatedAt}` })
+            .where(eq(identity.users.id, user.id)),
+        );
 
         const emailFailures = yield* countFailuresInTx(tx, "email", user.email, since);
         const ipFailures = yield* countFailuresInTx(tx, "ip", ip, since);

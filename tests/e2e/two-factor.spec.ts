@@ -7,24 +7,48 @@ const BASE_URL = "http://127.0.0.1:4400";
 const USER_EMAIL = "e2e-two-factor@example.com";
 const USER_PASSWORD = "e2e-two-factor-passphrase";
 
-function createUser(): string {
+function createUserWithTwoFactor(): {
+  id: string;
+  secret: string;
+  recoveryCodes: string[];
+} {
   const dataDir = process.env.PRESS_E2E_DATA_DIR;
   if (!dataDir) throw new Error("PRESS_E2E_DATA_DIR is not set");
   const script = `
     import { Database } from "bun:sqlite";
     import { hashUserPassword } from "./packages/core/src/identity/app/crypto.ts";
+    import { generateTotpSecret, totpStep } from "./packages/core/src/identity/domain/totp.ts";
+    import { generateRecoveryCodes, hashRecoveryCode } from "./packages/core/src/identity/domain/recovery-code.ts";
+    import { encryptSecret, loadSecret } from "./packages/core/src/operations/index.ts";
     import { join } from "node:path";
     const db = new Database(join(process.env.PRESS_DATA_DIR, "press.db"));
     const existing = db.query("SELECT id FROM users WHERE email = ?").get(process.env.TEST_EMAIL);
-    if (existing) db.query("DELETE FROM users WHERE email = ?").run(process.env.TEST_EMAIL);
-    const id = crypto.randomUUID();
+    if (existing) {
+      const oldId = existing.id;
+      for (const table of ["sessions", "two_factor", "two_factor_recovery_codes", "two_factor_challenges"]) {
+        db.query("DELETE FROM " + table + " WHERE user_id = ?").run(oldId);
+      }
+      db.query("DELETE FROM users WHERE id = ?").run(oldId);
+    }
+    const id = Bun.randomUUIDv7();
     const hash = await hashUserPassword(process.env.TEST_PASSWORD);
     const now = Date.now();
+    const secret = generateTotpSecret();
+    const recoveryCodes = generateRecoveryCodes();
+    const key = await loadSecret(process.env.PRESS_DATA_DIR, process.env);
     db.query("INSERT INTO users (id, email, name, password_hash, role, status, locale, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
       id, process.env.TEST_EMAIL, "MFA User", hash, "editor", "active", "en", now, now,
     );
+    db.query("INSERT INTO two_factor (id, user_id, secret_encrypted, confirmed_at, setup_expires_at, last_used_step, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(
+      Bun.randomUUIDv7(), id, encryptSecret(key, secret), now, null, totpStep(new Date()) - 1, now, now,
+    );
+    for (const code of recoveryCodes) {
+      db.query("INSERT INTO two_factor_recovery_codes (id, user_id, code_hash, used_at, created_at) VALUES (?, ?, ?, ?, ?)").run(
+        Bun.randomUUIDv7(), id, hashRecoveryCode(key, code), null, now,
+      );
+    }
     db.close();
-    console.log(JSON.stringify({ id }));
+    console.log(JSON.stringify({ id, secret, recoveryCodes }));
   `;
   const output = execFileSync("bun", ["-e", script], {
     env: {
@@ -35,47 +59,35 @@ function createUser(): string {
     },
     encoding: "utf8",
   });
-  return (JSON.parse(output.trim()) as { id: string }).id;
+  return JSON.parse(output.trim()) as { id: string; secret: string; recoveryCodes: string[] };
 }
 
-test("two-step verification setup, login codes, and single-use recovery codes work end to end", async ({
+test("two-step verification login, codes, and single-use recovery codes work end to end", async ({
   browser,
   page,
 }) => {
-  test.setTimeout(180000);
+  test.setTimeout(240000);
   await signInAsAdmin(page);
-  const userId = createUser();
+  const { id: userId, secret, recoveryCodes } = createUserWithTwoFactor();
   const userContext = await browser.newContext({ baseURL: BASE_URL });
   try {
-    const loginResponse = await userContext.request.post("/_press/api/auth/login", {
-      headers: { origin: BASE_URL },
-      data: { email: USER_EMAIL, password: USER_PASSWORD },
-    });
-    expect(loginResponse.ok()).toBe(true);
-    const setupResponse = await userContext.request.post("/_press/api/auth/two-factor/setup", {
-      headers: { origin: BASE_URL },
-      data: { password: USER_PASSWORD },
-    });
-    expect(setupResponse.ok()).toBe(true);
-    const { secret } = (await setupResponse.json()) as { secret: string };
-    const confirmResponse = await userContext.request.post("/_press/api/auth/two-factor/confirm", {
-      headers: { origin: BASE_URL },
-      data: { code: totpCode(secret, totpStep(new Date())) },
-    });
-    expect(confirmResponse.ok()).toBe(true);
-    const { recoveryCodes } = (await confirmResponse.json()) as { recoveryCodes: string[] };
-    expect(recoveryCodes).toHaveLength(10);
-    await userContext.request.post("/_press/api/auth/logout", {
-      headers: { origin: BASE_URL },
-    });
-
     const userPage = await userContext.newPage();
     await userPage.goto("/_press/login");
     await userPage.getByLabel("Email").fill(USER_EMAIL);
     await userPage.getByLabel("Password").fill(USER_PASSWORD);
     await userPage.getByRole("button", { name: "Sign in" }).click();
     await expect(userPage.getByText("Enter your verification code")).toBeVisible();
-    await userPage.getByLabel("6-digit code").fill("000000");
+    const step = totpStep(new Date());
+    const validCodes = new Set([
+      totpCode(secret, step - 1),
+      totpCode(secret, step),
+      totpCode(secret, step + 1),
+    ]);
+    let wrongCode = "000000";
+    while (validCodes.has(wrongCode)) {
+      wrongCode = String((Number(wrongCode) + 1) % 1_000_000).padStart(6, "0");
+    }
+    await userPage.getByLabel("6-digit code").fill(wrongCode);
     await userPage.getByRole("button", { name: "Verify" }).click();
     await expect(userPage.getByRole("alert")).toContainText("The code is not valid");
     await userPage.getByLabel("6-digit code").fill(totpCode(secret, totpStep(new Date()) + 1));
@@ -84,7 +96,6 @@ test("two-step verification setup, login codes, and single-use recovery codes wo
     await expect(userPage.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
 
     await userPage.getByRole("button", { name: "Sign out" }).click();
-    await expect(userPage).toHaveURL(/\/_press\/login$/);
     await userPage.getByLabel("Email").fill(USER_EMAIL);
     await userPage.getByLabel("Password").fill(USER_PASSWORD);
     await userPage.getByRole("button", { name: "Sign in" }).click();

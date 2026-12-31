@@ -497,8 +497,27 @@ export async function getTwoFactorStatusHandler(
     return errorResponse(503, "unavailable", "Service is temporarily unavailable.");
   }
   const challengeToken = readTwoFactorCookie(request);
-  if (!session.user && (!challengeToken || session.challenge !== "enroll")) {
-    return errorResponse(401, "unauthorized", "Authentication is required.");
+  if (!session.user) {
+    if (!challengeToken) {
+      return errorResponse(401, "unauthorized", "Authentication is required.");
+    }
+    if (session.challenge === null) {
+      return withCookies(
+        errorResponse(
+          401,
+          "invalid_two_factor_challenge",
+          "The verification session is not valid or has expired.",
+        ),
+        [clearTwoFactorCookie(request, env)],
+      );
+    }
+    if (session.challenge !== "enroll") {
+      return errorResponse(
+        401,
+        "invalid_two_factor_challenge",
+        "The verification session is not valid or has expired.",
+      );
+    }
   }
   const program = Effect.gen(function* () {
     const config = yield* readConfig(env);
@@ -541,12 +560,17 @@ export async function postTwoFactorSetup(
     return errorResponse(503, "unavailable", "Service is temporarily unavailable.");
   }
   const challengeToken = readTwoFactorCookie(request);
-  if (!session.user && (!challengeToken || session.challenge !== "enroll")) {
-    return errorResponse(
-      401,
-      "invalid_two_factor_challenge",
-      "The verification session is not valid or has expired.",
-    );
+  if (!session.user) {
+    if (!challengeToken || session.challenge !== "enroll") {
+      const response = errorResponse(
+        401,
+        "invalid_two_factor_challenge",
+        "The verification session is not valid or has expired.",
+      );
+      return challengeToken && session.challenge === null
+        ? withCookies(response, [clearTwoFactorCookie(request, env)])
+        : response;
+    }
   }
   const program = Effect.gen(function* () {
     const config = yield* readConfig(env);
@@ -590,12 +614,17 @@ export async function postTwoFactorConfirm(
     return errorResponse(503, "unavailable", "Service is temporarily unavailable.");
   }
   const challengeToken = readTwoFactorCookie(request);
-  if (!session.user && (!challengeToken || session.challenge !== "enroll")) {
-    return errorResponse(
-      401,
-      "invalid_two_factor_challenge",
-      "The verification session is not valid or has expired.",
-    );
+  if (!session.user) {
+    if (!challengeToken || session.challenge !== "enroll") {
+      const response = errorResponse(
+        401,
+        "invalid_two_factor_challenge",
+        "The verification session is not valid or has expired.",
+      );
+      return challengeToken && session.challenge === null
+        ? withCookies(response, [clearTwoFactorCookie(request, env)])
+        : response;
+    }
   }
   const code = typeof parsed.value.code === "string" ? parsed.value.code : "";
   const keepSessionToken = readSessionCookie(request);
