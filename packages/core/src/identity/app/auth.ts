@@ -1,29 +1,16 @@
-import { and, eq, gte, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { Effect } from "effect";
-import { type Database, type DatabaseError, defineTables, newId, publish } from "../../db/index.ts";
-import {
-  loginAttempts as pgAttempts,
-  sessions as pgSessions,
-  users as pgUsers,
-} from "../data/tables.pg.ts";
-import {
-  loginAttempts as sqliteAttempts,
-  sessions as sqliteSessions,
-  users as sqliteUsers,
-} from "../data/tables.sqlite.ts";
+import { type Database, type DatabaseError, newId, publish } from "../../db/index.ts";
 import { type Actor, filterPermissions, PERMISSION_KEYS } from "../domain/access.ts";
 import { InvalidCredentials, RateLimited } from "../domain/errors.ts";
-import {
-  LOGIN_WINDOW_MS,
-  loginInput,
-  MAX_LOGIN_FAILURES,
-  SESSION_TTL_MS,
-  type UserView,
-} from "../domain/user.ts";
+import { TWO_FACTOR_CHALLENGE_TTL_MS } from "../domain/two-factor.ts";
+import { loginInput, SESSION_TTL_MS, type UserView } from "../domain/user.ts";
 import { USER_LOGGED_IN } from "../events.ts";
 import { generateToken, hashToken, hashUserPassword, verifyUserPassword } from "./crypto.ts";
 import { identityTables } from "./identity-tables.ts";
+import { isLoginRateLimited, recordLoginFailure } from "./login-attempts.ts";
 import { toUserView } from "./setup.ts";
+import { getTwoFactorStatus } from "./two-factor.ts";
 
 let dummyHashPromise: Promise<string> | undefined;
 function getDummyHash(): Promise<string> {
@@ -31,79 +18,28 @@ function getDummyHash(): Promise<string> {
   return dummyHashPromise;
 }
 
-const tables = defineTables({
-  sqlite: { users: sqliteUsers, sessions: sqliteSessions, loginAttempts: sqliteAttempts },
-  pg: { users: pgUsers, sessions: pgSessions, loginAttempts: pgAttempts },
-});
+export type LoginResult =
+  | { kind: "session"; user: UserView; sessionToken: string }
+  | { kind: "challenge"; action: "verify" | "enroll"; challengeToken: string };
 
-function countRecentFailures(
-  db: Database,
-  scope: "email" | "ip",
-  key: string,
-  since: Date,
-): Effect.Effect<number, DatabaseError> {
-  const attemptsTable = tables(db.dialect).loginAttempts;
-  return db
-    .read((q) =>
-      q
-        .select({ id: attemptsTable.id })
-        .from(attemptsTable)
-        .where(
-          and(
-            eq(attemptsTable.scope, scope),
-            eq(attemptsTable.key, key),
-            gte(attemptsTable.attemptedAt, since),
-          ),
-        )
-        .limit(MAX_LOGIN_FAILURES),
-    )
-    .pipe(Effect.map((rows) => rows.length));
-}
-
-function recordFailure(
-  db: Database,
-  email: string,
-  ip: string,
-  now: Date,
-): Effect.Effect<void, DatabaseError> {
-  const attemptsTable = tables(db.dialect).loginAttempts;
-  return db.transaction((tx) =>
-    tx.query((q) =>
-      q.insert(attemptsTable).values([
-        { id: newId(), scope: "email", key: email, attemptedAt: now },
-        { id: newId(), scope: "ip", key: ip, attemptedAt: now },
-      ]),
-    ),
-  );
-}
-
-/** Authenticates an active user, enforces 5 failures / 15 min per email and IP, and creates a session. */
+/** Authenticates an active user, enforces 5 failures / 15 min per email and IP, and starts a session or two-factor challenge. */
 export function login(
   db: Database,
   input: unknown,
   now: Date = new Date(),
-): Effect.Effect<
-  { user: UserView; sessionToken: string },
-  InvalidCredentials | RateLimited | DatabaseError
-> {
+): Effect.Effect<LoginResult, InvalidCredentials | RateLimited | DatabaseError> {
   return Effect.gen(function* () {
     const parsed = loginInput.safeParse(input);
     if (!parsed.success) {
       return yield* Effect.fail(new InvalidCredentials());
     }
     const { email, password, ip } = parsed.data;
-    const since = new Date(now.getTime() - LOGIN_WINDOW_MS);
-
-    const emailFailures = yield* countRecentFailures(db, "email", email, since);
-    if (emailFailures >= MAX_LOGIN_FAILURES) {
-      return yield* Effect.fail(new RateLimited());
-    }
-    const ipFailures = yield* countRecentFailures(db, "ip", ip, since);
-    if (ipFailures >= MAX_LOGIN_FAILURES) {
+    if (yield* isLoginRateLimited(db, email, ip, now)) {
       return yield* Effect.fail(new RateLimited());
     }
 
-    const userTable = tables(db.dialect).users;
+    const identity = identityTables(db.dialect);
+    const userTable = identity.users;
     const rows = yield* db.read((q) =>
       q.select().from(userTable).where(eq(userTable.email, email)).limit(1),
     );
@@ -112,20 +48,41 @@ export function login(
       yield* Effect.promise(async () => {
         await verifyUserPassword(password, await getDummyHash());
       });
-      yield* recordFailure(db, email, ip, now);
+      yield* recordLoginFailure(db, email, ip, now);
       return yield* Effect.fail(new InvalidCredentials());
     }
 
     const valid = yield* Effect.promise(() => verifyUserPassword(password, userRow.passwordHash));
     if (!valid) {
-      yield* recordFailure(db, email, ip, now);
+      yield* recordLoginFailure(db, email, ip, now);
       return yield* Effect.fail(new InvalidCredentials());
+    }
+
+    const status = yield* getTwoFactorStatus(db, userRow.id);
+    if (status.enabled || status.required) {
+      const action = status.enabled ? "verify" : "enroll";
+      const challengeToken = generateToken();
+      const challengeTable = identity.twoFactorChallenges;
+      yield* db.transaction((tx) =>
+        tx.query((q) =>
+          q.insert(challengeTable).values({
+            id: newId(),
+            userId: userRow.id,
+            purpose: action,
+            tokenHash: hashToken(challengeToken),
+            attempts: 0,
+            expiresAt: new Date(now.getTime() + TWO_FACTOR_CHALLENGE_TTL_MS),
+            createdAt: now,
+          }),
+        ),
+      );
+      return { kind: "challenge" as const, action, challengeToken };
     }
 
     const sessionToken = generateToken();
     const tokenHash = hashToken(sessionToken);
-    const sessionTable = tables(db.dialect).sessions;
-    const attemptsTable = tables(db.dialect).loginAttempts;
+    const sessionTable = identity.sessions;
+    const attemptsTable = identity.loginAttempts;
     const expiresAt = new Date(now.getTime() + SESSION_TTL_MS);
 
     yield* db.transaction((tx) =>
@@ -153,7 +110,7 @@ export function login(
       }),
     );
 
-    return { user: toUserView(userRow), sessionToken };
+    return { kind: "session" as const, user: toUserView(userRow), sessionToken };
   });
 }
 
@@ -243,7 +200,7 @@ export function resolveSession(
 export function logout(db: Database, sessionToken: string): Effect.Effect<void, DatabaseError> {
   if (!sessionToken) return Effect.void;
   const tokenHash = hashToken(sessionToken);
-  const sessionTable = tables(db.dialect).sessions;
+  const sessionTable = identityTables(db.dialect).sessions;
   return db.transaction((tx) =>
     tx.query((q) => q.delete(sessionTable).where(eq(sessionTable.tokenHash, tokenHash))),
   );

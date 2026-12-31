@@ -7,6 +7,10 @@ import {
   roles as pgRoles,
   sessions as pgSessions,
   setupCodes as pgSetupCodes,
+  twoFactor as pgTwoFactor,
+  twoFactorChallenges as pgTwoFactorChallenges,
+  twoFactorPolicy as pgTwoFactorPolicy,
+  twoFactorRecoveryCodes as pgTwoFactorRecoveryCodes,
   users as pgUsers,
 } from "../data/tables.pg.ts";
 import {
@@ -17,6 +21,10 @@ import {
   roles as sqliteRoles,
   sessions as sqliteSessions,
   setupCodes as sqliteSetupCodes,
+  twoFactor as sqliteTwoFactor,
+  twoFactorChallenges as sqliteTwoFactorChallenges,
+  twoFactorPolicy as sqliteTwoFactorPolicy,
+  twoFactorRecoveryCodes as sqliteTwoFactorRecoveryCodes,
   users as sqliteUsers,
 } from "../data/tables.sqlite.ts";
 
@@ -30,6 +38,10 @@ export const identityTables = defineTables({
     loginAttempts: sqliteLoginAttempts,
     roles: sqliteRoles,
     rolePermissions: sqliteRolePermissions,
+    twoFactor: sqliteTwoFactor,
+    twoFactorRecoveryCodes: sqliteTwoFactorRecoveryCodes,
+    twoFactorChallenges: sqliteTwoFactorChallenges,
+    twoFactorPolicy: sqliteTwoFactorPolicy,
   },
   pg: {
     users: pgUsers,
@@ -40,5 +52,9 @@ export const identityTables = defineTables({
     loginAttempts: pgLoginAttempts,
     roles: pgRoles,
     rolePermissions: pgRolePermissions,
+    twoFactor: pgTwoFactor,
+    twoFactorRecoveryCodes: pgTwoFactorRecoveryCodes,
+    twoFactorChallenges: pgTwoFactorChallenges,
+    twoFactorPolicy: pgTwoFactorPolicy,
   },
 });

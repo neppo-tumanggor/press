@@ -16,6 +16,17 @@ test("the dashboard shell can change language and appearance", async ({ page }) 
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 });
 
+test("the dashboard reminds an admin without two-step verification and links to the profile", async ({
+  page,
+}) => {
+  await signInAsAdmin(page);
+  await page.goto("/_press");
+  await expect(page.getByText("Protect your admin account")).toBeVisible();
+  await page.getByRole("link", { name: "Set up two-step verification" }).click();
+  await expect(page).toHaveURL(/\/_press\/profile$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Profile" })).toBeVisible();
+});
+
 test("the public page still ships no React", async ({ page }) => {
   const response = await page.goto("/");
   expect(response?.status()).toBe(200);

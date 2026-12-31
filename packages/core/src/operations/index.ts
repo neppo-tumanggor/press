@@ -19,7 +19,7 @@ export {
   registerJob,
   resetHandlers,
 } from "./app/registry.ts";
-export { loadSecret } from "./app/secret.ts";
+export { decryptSecret, encryptSecret, loadSecret } from "./app/secret.ts";
 export {
   type Clock,
   processOnce,

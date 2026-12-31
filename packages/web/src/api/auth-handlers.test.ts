@@ -71,7 +71,13 @@ test("redirects to setup before init, creates first admin with cookie, enforces 
     new Request("http://localhost/_press/api/auth/session"),
     env,
   );
-  expect(await sessionBefore.json()).toEqual({ initialized: false, user: null, permissions: [] });
+  expect(await sessionBefore.json()).toEqual({
+    initialized: false,
+    user: null,
+    permissions: [],
+    twoFactor: null,
+    challenge: null,
+  });
 
   const setup = await prepareSetupCode(env);
   expect("error" in setup).toBe(false);

@@ -102,6 +102,7 @@ async function locksMigratesAndAnswers(url?: string): Promise<void> {
     "0004_mail-status",
     "0005_add-identity",
     url ? "0006_concerned_silverclaw" : "0006_stiff_tony_stark",
+    "0007_add-two-factor",
   ]);
   const health = await fetch(`http://127.0.0.1:${port}/_press/health`);
   expect(health.status).toBe(200);

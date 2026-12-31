@@ -22,9 +22,14 @@ export default defineConfig({
           injectRoute({ pattern: "/_press/invite", entrypoint: "./src/dashboard/invite.astro" });
           injectRoute({ pattern: "/_press/users", entrypoint: "./src/dashboard/users.astro" });
           injectRoute({ pattern: "/_press/roles", entrypoint: "./src/dashboard/roles.astro" });
+          injectRoute({ pattern: "/_press/profile", entrypoint: "./src/dashboard/profile.astro" });
           injectRoute({
             pattern: "/_press/settings/email",
             entrypoint: "./src/dashboard/settings-email.astro",
+          });
+          injectRoute({
+            pattern: "/_press/settings/security",
+            entrypoint: "./src/dashboard/settings-security.astro",
           });
           injectRoute({
             pattern: "/_press/api/settings/email",

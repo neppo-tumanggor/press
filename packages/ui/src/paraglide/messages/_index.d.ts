@@ -513,10 +513,24 @@ export const nav_email_settings: ((inputs?: Nav_Email_SettingsInputs, options?: 
 /**
 * | output |
 * | --- |
+* | "Profile" |
+*
+*/
+export const nav_profile: ((inputs?: Nav_ProfileInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Nav_ProfileInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
 * | "Roles" |
 *
 */
 export const nav_roles: ((inputs?: Nav_RolesInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Nav_RolesInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Security" |
+*
+*/
+export const nav_security_settings: ((inputs?: Nav_Security_SettingsInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Nav_Security_SettingsInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
 /**
 * | output |
 * | --- |
@@ -709,6 +723,13 @@ export const permission_users_manage: ((inputs?: Permission_Users_ManageInputs, 
 /**
 * | output |
 * | --- |
+* | "Profile" |
+*
+*/
+export const profile_title: ((inputs?: Profile_TitleInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Profile_TitleInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
 * | "Built-in" |
 *
 */
@@ -842,6 +863,55 @@ export const roles_title: ((inputs?: Roles_TitleInputs, options?: { locale?: "en
 /**
 * | output |
 * | --- |
+* | "Could not load security settings." |
+*
+*/
+export const security_load_error: ((inputs?: Security_Load_ErrorInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Security_Load_ErrorInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Require two-step verification for all users" |
+*
+*/
+export const security_require_two_factor: ((inputs?: Security_Require_Two_FactorInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Security_Require_Two_FactorInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Users must turn it on before using the dashboard." |
+*
+*/
+export const security_require_two_factor_hint: ((inputs?: Security_Require_Two_Factor_HintInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Security_Require_Two_Factor_HintInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Save security settings" |
+*
+*/
+export const security_save: ((inputs?: Security_SaveInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Security_SaveInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Could not save security settings." |
+*
+*/
+export const security_save_error: ((inputs?: Security_Save_ErrorInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Security_Save_ErrorInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Security settings saved." |
+*
+*/
+export const security_saved: ((inputs?: Security_SavedInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Security_SavedInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Security settings" |
+*
+*/
+export const security_settings_title: ((inputs?: Security_Settings_TitleInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Security_Settings_TitleInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
 * | "Skip to content" |
 *
 */
@@ -874,6 +944,321 @@ export const theme_light: ((inputs?: Theme_LightInputs, options?: { locale?: "en
 *
 */
 export const theme_system: ((inputs?: Theme_SystemInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Theme_SystemInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Cancel" |
+*
+*/
+export const two_factor_cancel: ((inputs?: Two_Factor_CancelInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_CancelInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "6-digit code" |
+*
+*/
+export const two_factor_code_label: ((inputs?: Two_Factor_Code_LabelInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_Code_LabelInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Recovery code" |
+*
+*/
+export const two_factor_code_method_recovery: ((inputs?: Two_Factor_Code_Method_RecoveryInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_Code_Method_RecoveryInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Authenticator code" |
+*
+*/
+export const two_factor_code_method_totp: ((inputs?: Two_Factor_Code_Method_TotpInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_Code_Method_TotpInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Turn on" |
+*
+*/
+export const two_factor_confirm: ((inputs?: Two_Factor_ConfirmInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_ConfirmInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Copied." |
+*
+*/
+export const two_factor_copied: ((inputs?: Two_Factor_CopiedInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_CopiedInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Turn off two-step verification" |
+*
+*/
+export const two_factor_disable: ((inputs?: Two_Factor_DisableInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_DisableInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Enter your password and a code to turn it off." |
+*
+*/
+export const two_factor_disable_hint: ((inputs?: Two_Factor_Disable_HintInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_Disable_HintInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Turn off" |
+*
+*/
+export const two_factor_disable_submit: ((inputs?: Two_Factor_Disable_SubmitInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_Disable_SubmitInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Could not update two-step verification." |
+*
+*/
+export const two_factor_error_action: ((inputs?: Two_Factor_Error_ActionInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_Error_ActionInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Your verification session has expired. Sign in again." |
+*
+*/
+export const two_factor_error_challenge: ((inputs?: Two_Factor_Error_ChallengeInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_Error_ChallengeInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "The code is not valid. Try again." |
+*
+*/
+export const two_factor_error_code: ((inputs?: Two_Factor_Error_CodeInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_Error_CodeInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "The password is not correct." |
+*
+*/
+export const two_factor_error_credentials: ((inputs?: Two_Factor_Error_CredentialsInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_Error_CredentialsInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Could not load two-step verification." |
+*
+*/
+export const two_factor_error_load: ((inputs?: Two_Factor_Error_LoadInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_Error_LoadInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Too many failed attempts. Try again in 15 minutes." |
+*
+*/
+export const two_factor_error_rate_limited: ((inputs?: Two_Factor_Error_Rate_LimitedInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_Error_Rate_LimitedInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "This site requires two-step verification." |
+*
+*/
+export const two_factor_error_required: ((inputs?: Two_Factor_Error_RequiredInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_Error_RequiredInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Open your authenticator app and enter the 6-digit code." |
+*
+*/
+export const two_factor_login_hint: ((inputs?: Two_Factor_Login_HintInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_Login_HintInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Verify" |
+*
+*/
+export const two_factor_login_submit: ((inputs?: Two_Factor_Login_SubmitInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_Login_SubmitInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Enter your verification code" |
+*
+*/
+export const two_factor_login_title: ((inputs?: Two_Factor_Login_TitleInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_Login_TitleInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Use a recovery code" |
+*
+*/
+export const two_factor_login_use_recovery: ((inputs?: Two_Factor_Login_Use_RecoveryInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_Login_Use_RecoveryInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Use authenticator code" |
+*
+*/
+export const two_factor_login_use_totp: ((inputs?: Two_Factor_Login_Use_TotpInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_Login_Use_TotpInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Copy codes" |
+*
+*/
+export const two_factor_recovery_copy: ((inputs?: Two_Factor_Recovery_CopyInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_Recovery_CopyInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "I have saved these codes" |
+*
+*/
+export const two_factor_recovery_done: ((inputs?: Two_Factor_Recovery_DoneInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_Recovery_DoneInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Download codes" |
+*
+*/
+export const two_factor_recovery_download: ((inputs?: Two_Factor_Recovery_DownloadInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_Recovery_DownloadInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Enter one of your saved recovery codes." |
+*
+*/
+export const two_factor_recovery_login_hint: ((inputs?: Two_Factor_Recovery_Login_HintInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_Recovery_Login_HintInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "{count} recovery codes left." |
+*
+*/
+export const two_factor_recovery_remaining: ((inputs: Two_Factor_Recovery_RemainingInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_Recovery_RemainingInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Recovery codes" |
+*
+*/
+export const two_factor_recovery_title: ((inputs?: Two_Factor_Recovery_TitleInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_Recovery_TitleInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Save these codes now. They will not be shown again." |
+*
+*/
+export const two_factor_recovery_warning: ((inputs?: Two_Factor_Recovery_WarningInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_Recovery_WarningInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Create new recovery codes" |
+*
+*/
+export const two_factor_regenerate: ((inputs?: Two_Factor_RegenerateInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_RegenerateInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Enter your password to replace all recovery codes." |
+*
+*/
+export const two_factor_regenerate_hint: ((inputs?: Two_Factor_Regenerate_HintInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_Regenerate_HintInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Create codes" |
+*
+*/
+export const two_factor_regenerate_submit: ((inputs?: Two_Factor_Regenerate_SubmitInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_Regenerate_SubmitInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Turn on two-step verification to add another layer of security." |
+*
+*/
+export const two_factor_reminder_body: ((inputs?: Two_Factor_Reminder_BodyInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_Reminder_BodyInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Set up two-step verification" |
+*
+*/
+export const two_factor_reminder_link: ((inputs?: Two_Factor_Reminder_LinkInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_Reminder_LinkInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Protect your admin account" |
+*
+*/
+export const two_factor_reminder_title: ((inputs?: Two_Factor_Reminder_TitleInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_Reminder_TitleInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "This site requires two-step verification." |
+*
+*/
+export const two_factor_required: ((inputs?: Two_Factor_RequiredInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_RequiredInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Two-step verification updated." |
+*
+*/
+export const two_factor_saved: ((inputs?: Two_Factor_SavedInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_SavedInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Setup key" |
+*
+*/
+export const two_factor_secret_label: ((inputs?: Two_Factor_Secret_LabelInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_Secret_LabelInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Confirm your password" |
+*
+*/
+export const two_factor_setup_password: ((inputs?: Two_Factor_Setup_PasswordInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_Setup_PasswordInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Enter your password to start setup." |
+*
+*/
+export const two_factor_setup_password_hint: ((inputs?: Two_Factor_Setup_Password_HintInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_Setup_Password_HintInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Add this key to your authenticator app, then enter the 6-digit code." |
+*
+*/
+export const two_factor_setup_scan: ((inputs?: Two_Factor_Setup_ScanInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_Setup_ScanInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Set up two-step verification" |
+*
+*/
+export const two_factor_setup_start: ((inputs?: Two_Factor_Setup_StartInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_Setup_StartInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Continue" |
+*
+*/
+export const two_factor_setup_submit: ((inputs?: Two_Factor_Setup_SubmitInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_Setup_SubmitInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Two-step verification is off." |
+*
+*/
+export const two_factor_status_off: ((inputs?: Two_Factor_Status_OffInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_Status_OffInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Two-step verification is on." |
+*
+*/
+export const two_factor_status_on: ((inputs?: Two_Factor_Status_OnInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_Status_OnInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
+* | "Two-step verification" |
+*
+*/
+export const two_factor_title: ((inputs?: Two_Factor_TitleInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_TitleInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
 /**
 * | output |
 * | --- |
@@ -1123,7 +1508,9 @@ export type Language_IndonesianInputs = {};
 export type LoadingInputs = {};
 export type Nav_DashboardInputs = {};
 export type Nav_Email_SettingsInputs = {};
+export type Nav_ProfileInputs = {};
 export type Nav_RolesInputs = {};
+export type Nav_Security_SettingsInputs = {};
 export type Nav_UsersInputs = {};
 export type Open_MenuInputs = {};
 export type Panel_ActivityInputs = {};
@@ -1151,6 +1538,7 @@ export type Permission_Insights_ReadInputs = {};
 export type Permission_Media_ManageInputs = {};
 export type Permission_Site_ManageInputs = {};
 export type Permission_Users_ManageInputs = {};
+export type Profile_TitleInputs = {};
 export type Roles_Built_InInputs = {};
 export type Roles_CancelInputs = {};
 export type Roles_CreateInputs = {};
@@ -1170,11 +1558,63 @@ export type Roles_PermissionsInputs = {};
 export type Roles_SaveInputs = {};
 export type Roles_SavedInputs = {};
 export type Roles_TitleInputs = {};
+export type Security_Load_ErrorInputs = {};
+export type Security_Require_Two_FactorInputs = {};
+export type Security_Require_Two_Factor_HintInputs = {};
+export type Security_SaveInputs = {};
+export type Security_Save_ErrorInputs = {};
+export type Security_SavedInputs = {};
+export type Security_Settings_TitleInputs = {};
 export type Skip_To_ContentInputs = {};
 export type ThemeInputs = {};
 export type Theme_DarkInputs = {};
 export type Theme_LightInputs = {};
 export type Theme_SystemInputs = {};
+export type Two_Factor_CancelInputs = {};
+export type Two_Factor_Code_LabelInputs = {};
+export type Two_Factor_Code_Method_RecoveryInputs = {};
+export type Two_Factor_Code_Method_TotpInputs = {};
+export type Two_Factor_ConfirmInputs = {};
+export type Two_Factor_CopiedInputs = {};
+export type Two_Factor_DisableInputs = {};
+export type Two_Factor_Disable_HintInputs = {};
+export type Two_Factor_Disable_SubmitInputs = {};
+export type Two_Factor_Error_ActionInputs = {};
+export type Two_Factor_Error_ChallengeInputs = {};
+export type Two_Factor_Error_CodeInputs = {};
+export type Two_Factor_Error_CredentialsInputs = {};
+export type Two_Factor_Error_LoadInputs = {};
+export type Two_Factor_Error_Rate_LimitedInputs = {};
+export type Two_Factor_Error_RequiredInputs = {};
+export type Two_Factor_Login_HintInputs = {};
+export type Two_Factor_Login_SubmitInputs = {};
+export type Two_Factor_Login_TitleInputs = {};
+export type Two_Factor_Login_Use_RecoveryInputs = {};
+export type Two_Factor_Login_Use_TotpInputs = {};
+export type Two_Factor_Recovery_CopyInputs = {};
+export type Two_Factor_Recovery_DoneInputs = {};
+export type Two_Factor_Recovery_DownloadInputs = {};
+export type Two_Factor_Recovery_Login_HintInputs = {};
+export type Two_Factor_Recovery_RemainingInputs = { count: NonNullable<unknown> };
+export type Two_Factor_Recovery_TitleInputs = {};
+export type Two_Factor_Recovery_WarningInputs = {};
+export type Two_Factor_RegenerateInputs = {};
+export type Two_Factor_Regenerate_HintInputs = {};
+export type Two_Factor_Regenerate_SubmitInputs = {};
+export type Two_Factor_Reminder_BodyInputs = {};
+export type Two_Factor_Reminder_LinkInputs = {};
+export type Two_Factor_Reminder_TitleInputs = {};
+export type Two_Factor_RequiredInputs = {};
+export type Two_Factor_SavedInputs = {};
+export type Two_Factor_Secret_LabelInputs = {};
+export type Two_Factor_Setup_PasswordInputs = {};
+export type Two_Factor_Setup_Password_HintInputs = {};
+export type Two_Factor_Setup_ScanInputs = {};
+export type Two_Factor_Setup_StartInputs = {};
+export type Two_Factor_Setup_SubmitInputs = {};
+export type Two_Factor_Status_OffInputs = {};
+export type Two_Factor_Status_OnInputs = {};
+export type Two_Factor_TitleInputs = {};
 export type Users_Change_RoleInputs = {};
 export type Users_DeleteInputs = {};
 export type Users_DisableInputs = {};

@@ -1,0 +1,45 @@
+---
+import { ProfilePage } from "@press/admin";
+import { isTheme, readCookie, resolveLocale, SITE_LOCALE, type Theme } from "@press/ui";
+import "@press/ui/tokens.css";
+import "@press/ui/fonts.css";
+import { lookupRequestSession } from "../api/session.ts";
+
+const cookie = Astro.request.headers.get("cookie") ?? undefined;
+const userLocale = readCookie(cookie, "press_locale");
+const locale = resolveLocale(
+  userLocale === undefined ? { site: SITE_LOCALE } : { user: userLocale, site: SITE_LOCALE },
+);
+const storedTheme = readCookie(cookie, "press_theme");
+const theme: Theme = isTheme(storedTheme) ? storedTheme : "system";
+const session = await lookupRequestSession(Astro.request);
+const permissions = session.ok ? (session.actor?.permissions ?? []) : [];
+const setupWithChallenge = session.ok && session.challenge === "enroll";
+---
+
+<!doctype html>
+<html lang={locale}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Press</title>
+    <script is:inline>
+      (function () {
+        var stored = document.cookie.split(";").map(function (part) { return part.trim(); })
+          .find(function (part) { return part.indexOf("press_theme=") === 0; });
+        var value = stored ? stored.slice("press_theme=".length) : "system";
+        var dark = value === "dark" || (value !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.dataset.theme = dark ? "dark" : "light";
+      })();
+    </script>
+  </head>
+  <body>
+    <ProfilePage
+      client:load
+      locale={locale}
+      theme={theme}
+      permissions={permissions}
+      setupWithChallenge={setupWithChallenge}
+    />
+  </body>
+</html>

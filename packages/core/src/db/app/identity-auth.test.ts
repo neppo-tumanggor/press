@@ -4,6 +4,7 @@ import {
   confirmPasswordReset,
   ensureSetupCode,
   LOGIN_WINDOW_MS,
+  type LoginResult,
   login,
   logout,
   RESET_TTL_MS,
@@ -22,6 +23,11 @@ function failureTag<A, E extends { _tag: string }>(exit: Exit.Exit<A, E>): strin
   if (!Exit.isFailure(exit)) return undefined;
   const reason = exit.cause.reasons[0];
   return reason && reason._tag === "Fail" ? reason.error._tag : undefined;
+}
+
+function sessionOf(result: LoginResult): Extract<LoginResult, { kind: "session" }> {
+  if (result.kind !== "session") throw new Error("expected session");
+  return result;
 }
 
 describe.each(TARGETS)("identity auth, rate limit, and password reset on $name", ({ create }) => {
@@ -61,10 +67,8 @@ describe.each(TARGETS)("identity auth, rate limit, and password reset on $name",
         );
         expect(failureTag(missingEmail)).toBe("InvalidCredentials");
 
-        const signedIn = yield* login(
-          db,
-          { email: "OWNER@example.com", password, ip: "10.0.0.1" },
-          start,
+        const signedIn = sessionOf(
+          yield* login(db, { email: "OWNER@example.com", password, ip: "10.0.0.1" }, start),
         );
         expect(signedIn.user.email).toBe("owner@example.com");
         expect(JSON.stringify(signedIn.user)).not.toContain(password);
@@ -130,10 +134,12 @@ describe.each(TARGETS)("identity auth, rate limit, and password reset on $name",
 
         // After 15 minutes, login succeeds again.
         const afterWindow = new Date(start.getTime() + LOGIN_WINDOW_MS + 10_000);
-        const recovered = yield* login(
-          db,
-          { email: "owner@example.com", password, ip: "198.51.100.1" },
-          afterWindow,
+        const recovered = sessionOf(
+          yield* login(
+            db,
+            { email: "owner@example.com", password, ip: "198.51.100.1" },
+            afterWindow,
+          ),
         );
         expect(recovered.user.email).toBe("owner@example.com");
 
@@ -242,10 +248,12 @@ describe.each(TARGETS)("identity auth, rate limit, and password reset on $name",
         );
         expect(failureTag(oldLogin)).toBe("InvalidCredentials");
 
-        const newLogin = yield* login(
-          db,
-          { email: "owner@example.com", password: newPassword, ip: "10.0.0.1" },
-          new Date(start.getTime() + 3000),
+        const newLogin = sessionOf(
+          yield* login(
+            db,
+            { email: "owner@example.com", password: newPassword, ip: "10.0.0.1" },
+            new Date(start.getTime() + 3000),
+          ),
         );
         expect(newLogin.user.email).toBe("owner@example.com");
         return token;
@@ -270,10 +278,8 @@ describe.each(TARGETS)("identity auth, rate limit, and password reset on $name",
           { code: setup.code ?? "", email: "owner@example.com", name: "Owner", password },
           start,
         );
-        const signedIn = yield* login(
-          db,
-          { email: "owner@example.com", password, ip: "10.0.0.1" },
-          start,
+        const signedIn = sessionOf(
+          yield* login(db, { email: "owner@example.com", password, ip: "10.0.0.1" }, start),
         );
 
         const badScheme = yield* Effect.exit(
