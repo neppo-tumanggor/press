@@ -20,6 +20,7 @@ function createUserWithTwoFactor(): {
     import { generateTotpSecret, totpStep } from "./packages/core/src/identity/domain/totp.ts";
     import { generateRecoveryCodes, hashRecoveryCode } from "./packages/core/src/identity/domain/recovery-code.ts";
     import { encryptSecret, loadSecret } from "./packages/core/src/operations/index.ts";
+    import { Effect } from "effect";
     import { join } from "node:path";
     const db = new Database(join(process.env.PRESS_DATA_DIR, "press.db"));
     const existing = db.query("SELECT id FROM users WHERE email = ?").get(process.env.TEST_EMAIL);
@@ -35,7 +36,7 @@ function createUserWithTwoFactor(): {
     const now = Date.now();
     const secret = generateTotpSecret();
     const recoveryCodes = generateRecoveryCodes();
-    const key = await loadSecret(process.env.PRESS_DATA_DIR, process.env);
+    const key = await Effect.runPromise(loadSecret(process.env.PRESS_DATA_DIR, process.env));
     db.query("INSERT INTO users (id, email, name, password_hash, role, status, locale, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
       id, process.env.TEST_EMAIL, "MFA User", hash, "editor", "active", "en", now, now,
     );
