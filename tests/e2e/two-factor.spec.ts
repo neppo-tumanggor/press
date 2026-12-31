@@ -19,10 +19,33 @@ function createUserWithTwoFactor(): {
     import { hashUserPassword } from "./packages/core/src/identity/app/crypto.ts";
     import { generateTotpSecret, totpStep } from "./packages/core/src/identity/domain/totp.ts";
     import { generateRecoveryCodes, hashRecoveryCode } from "./packages/core/src/identity/domain/recovery-code.ts";
-    import { encryptSecret, loadSecret } from "./packages/core/src/operations/index.ts";
-    import { Effect } from "effect";
+    import { createCipheriv, createHash, randomBytes } from "node:crypto";
+    import { readFileSync, writeFileSync } from "node:fs";
     import { join } from "node:path";
-    const db = new Database(join(process.env.PRESS_DATA_DIR, "press.db"));
+    const dataDir = process.env.PRESS_DATA_DIR;
+    const secretPath = join(dataDir, "press.secret");
+    let rawSecret = process.env.PRESS_SECRET;
+    if (!rawSecret) {
+      try {
+        rawSecret = readFileSync(secretPath, "utf8").trim();
+      } catch {
+        rawSecret = undefined;
+      }
+    }
+    if (!rawSecret) {
+      rawSecret = randomBytes(32).toString("hex");
+      writeFileSync(secretPath, rawSecret + "\\n", { mode: 0o600 });
+    }
+    const key = /^[0-9a-fA-F]{64}$/.test(rawSecret)
+      ? Buffer.from(rawSecret, "hex")
+      : createHash("sha256").update(rawSecret, "utf8").digest();
+    function encryptSecret(key, plain) {
+      const iv = randomBytes(12);
+      const cipher = createCipheriv("aes-256-gcm", key, iv);
+      const encrypted = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
+      return "v1:" + Buffer.concat([iv, cipher.getAuthTag(), encrypted]).toString("base64");
+    }
+    const db = new Database(join(dataDir, "press.db"));
     const existing = db.query("SELECT id FROM users WHERE email = ?").get(process.env.TEST_EMAIL);
     if (existing) {
       const oldId = existing.id;
@@ -36,7 +59,6 @@ function createUserWithTwoFactor(): {
     const now = Date.now();
     const secret = generateTotpSecret();
     const recoveryCodes = generateRecoveryCodes();
-    const key = await Effect.runPromise(loadSecret(process.env.PRESS_DATA_DIR, process.env));
     db.query("INSERT INTO users (id, email, name, password_hash, role, status, locale, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
       id, process.env.TEST_EMAIL, "MFA User", hash, "editor", "active", "en", now, now,
     );
