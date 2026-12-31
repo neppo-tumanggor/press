@@ -84,15 +84,15 @@ describe.each(TARGETS)("identity two-factor on $name", ({ create }) => {
   afterEach(() => target.remove());
 
   test("computes RFC 6238 codes, accepts the window, and rejects replayed steps", () => {
-    const secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
-    expect(totpCode(secret, Math.floor(59 / 30)).slice(0, 6)).toBe("287082");
-    expect(totpCode(secret, Math.floor(1111111109 / 30))).toBe("081804");
+    const rfcSeed = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+    expect(totpCode(rfcSeed, Math.floor(59 / 30)).slice(0, 6)).toBe("287082");
+    expect(totpCode(rfcSeed, Math.floor(1111111109 / 30))).toBe("081804");
     const now = new Date(1111111111 * 1000);
     const current = totpStep(now);
-    expect(verifyTotpCode(secret, totpCode(secret, current), now, null)).toBe(current);
-    expect(verifyTotpCode(secret, totpCode(secret, current - 1), now, null)).toBe(current - 1);
-    expect(verifyTotpCode(secret, totpCode(secret, current + 2), now, null)).toBeUndefined();
-    expect(verifyTotpCode(secret, totpCode(secret, current), now, current)).toBeUndefined();
+    expect(verifyTotpCode(rfcSeed, totpCode(rfcSeed, current), now, null)).toBe(current);
+    expect(verifyTotpCode(rfcSeed, totpCode(rfcSeed, current - 1), now, null)).toBe(current - 1);
+    expect(verifyTotpCode(rfcSeed, totpCode(rfcSeed, current + 2), now, null)).toBeUndefined();
+    expect(verifyTotpCode(rfcSeed, totpCode(rfcSeed, current), now, current)).toBeUndefined();
     expect(generateTotpSecret()).toMatch(/^[A-Z2-7]+$/);
   });
 

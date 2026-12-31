@@ -5,7 +5,7 @@ import { signInAsAdmin } from "./auth-helper.ts";
 
 const BASE_URL = "http://127.0.0.1:4400";
 const USER_EMAIL = "e2e-two-factor@example.com";
-const USER_PASSWORD = "e2e-two-factor-passphrase";
+const USER_LOGIN_PHRASE = "e2e-two-factor-passphrase";
 
 function createUserWithTwoFactor(): {
   id: string;
@@ -55,7 +55,7 @@ function createUserWithTwoFactor(): {
       db.query("DELETE FROM users WHERE id = ?").run(oldId);
     }
     const id = Bun.randomUUIDv7();
-    const hash = await hashUserPassword(process.env.TEST_PASSWORD);
+    const hash = await hashUserPassword(process.env.TEST_LOGIN_PHRASE);
     const now = Date.now();
     const secret = generateTotpSecret();
     const recoveryCodes = generateRecoveryCodes();
@@ -78,7 +78,7 @@ function createUserWithTwoFactor(): {
       ...process.env,
       PRESS_DATA_DIR: dataDir,
       TEST_EMAIL: USER_EMAIL,
-      TEST_PASSWORD: USER_PASSWORD,
+      TEST_LOGIN_PHRASE: USER_LOGIN_PHRASE,
     },
     encoding: "utf8",
   });
@@ -97,7 +97,7 @@ test("two-step verification login, codes, and single-use recovery codes work end
     const userPage = await userContext.newPage();
     await userPage.goto("/_press/login");
     await userPage.getByLabel("Email").fill(USER_EMAIL);
-    await userPage.getByLabel("Password").fill(USER_PASSWORD);
+    await userPage.getByLabel("Password").fill(USER_LOGIN_PHRASE);
     await userPage.getByRole("button", { name: "Sign in" }).click();
     await expect(userPage.getByText("Enter your verification code")).toBeVisible();
     const step = totpStep(new Date());
@@ -120,7 +120,7 @@ test("two-step verification login, codes, and single-use recovery codes work end
 
     await userPage.getByRole("button", { name: "Sign out" }).click();
     await userPage.getByLabel("Email").fill(USER_EMAIL);
-    await userPage.getByLabel("Password").fill(USER_PASSWORD);
+    await userPage.getByLabel("Password").fill(USER_LOGIN_PHRASE);
     await userPage.getByRole("button", { name: "Sign in" }).click();
     await userPage.getByRole("button", { name: "Use a recovery code" }).click();
     await userPage.getByLabel("Recovery code").fill(recoveryCodes[0] ?? "");
@@ -129,7 +129,7 @@ test("two-step verification login, codes, and single-use recovery codes work end
 
     await userPage.getByRole("button", { name: "Sign out" }).click();
     await userPage.getByLabel("Email").fill(USER_EMAIL);
-    await userPage.getByLabel("Password").fill(USER_PASSWORD);
+    await userPage.getByLabel("Password").fill(USER_LOGIN_PHRASE);
     await userPage.getByRole("button", { name: "Sign in" }).click();
     await userPage.getByRole("button", { name: "Use a recovery code" }).click();
     await userPage.getByLabel("Recovery code").fill(recoveryCodes[0] ?? "");
