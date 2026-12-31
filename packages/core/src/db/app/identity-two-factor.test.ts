@@ -12,8 +12,10 @@ import {
   getTwoFactorStatus,
   hashRecoveryCode,
   login,
+  readTwoFactorPolicy,
   regenerateRecoveryCodes,
   resolveSession,
+  resolveTwoFactorChallenge,
   setTwoFactorPolicy,
   setUserStatus,
   setupFirstAdmin,
@@ -363,6 +365,122 @@ describe.each(TARGETS)("identity two-factor on $name", ({ create }) => {
     );
   });
 
+  test("rejects a fifth wrong code across challenges with 429 and revokes the challenge", async () => {
+    const now = new Date("2026-12-30T00:00:00.000Z");
+    await run((db) =>
+      Effect.gen(function* () {
+        const user = yield* Effect.promise(() => createAdmin(db, now));
+        yield* Effect.promise(() => enableTwoFactor(db, user, now));
+        const loginAt = new Date(now.getTime() + 5 * 60 * 1000);
+        for (let attempt = 1; attempt <= 4; attempt++) {
+          const challenge = yield* login(
+            db,
+            { email: user.email, password: PASSWORD, ip: "10.0.0.1" },
+            loginAt,
+          );
+          if (challenge.kind !== "challenge") throw new Error("expected challenge");
+          const failed = yield* Effect.exit(
+            verifyTwoFactor(
+              db,
+              {
+                challengeToken: challenge.challengeToken,
+                method: "totp",
+                code: "000000",
+                ip: "10.0.0.1",
+              },
+              KEY,
+              loginAt,
+            ),
+          );
+          expect(failureTag(failed)).toBe("InvalidTwoFactorCode");
+        }
+        const fifth = yield* login(
+          db,
+          { email: user.email, password: PASSWORD, ip: "10.0.0.1" },
+          loginAt,
+        );
+        if (fifth.kind !== "challenge") throw new Error("expected challenge");
+        const limited = yield* Effect.exit(
+          verifyTwoFactor(
+            db,
+            {
+              challengeToken: fifth.challengeToken,
+              method: "totp",
+              code: "000000",
+              ip: "10.0.0.1",
+            },
+            KEY,
+            loginAt,
+          ),
+        );
+        expect(failureTag(limited)).toBe("RateLimited");
+        expect(yield* resolveTwoFactorChallenge(db, fifth.challengeToken, loginAt)).toBeUndefined();
+      }),
+    );
+  });
+
+  test("consumes a TOTP step only once when two requests arrive together", async () => {
+    const now = new Date("2026-12-30T00:00:00.000Z");
+    await run((db) =>
+      Effect.gen(function* () {
+        const user = yield* Effect.promise(() => createAdmin(db, now));
+        const { secret } = yield* Effect.promise(() => enableTwoFactor(db, user, now));
+        const loginAt = new Date(now.getTime() + 5 * 60 * 1000);
+        const first = yield* login(
+          db,
+          { email: user.email, password: PASSWORD, ip: "10.0.0.1" },
+          loginAt,
+        );
+        const second = yield* login(
+          db,
+          { email: user.email, password: PASSWORD, ip: "10.0.0.2" },
+          loginAt,
+        );
+        if (first.kind !== "challenge" || second.kind !== "challenge") {
+          throw new Error("expected challenges");
+        }
+        const code = totpCode(secret, totpStep(loginAt));
+        const outcomes = yield* Effect.all(
+          [
+            Effect.exit(
+              verifyTwoFactor(
+                db,
+                {
+                  challengeToken: first.challengeToken,
+                  method: "totp",
+                  code,
+                  ip: "10.0.0.1",
+                },
+                KEY,
+                loginAt,
+              ),
+            ),
+            Effect.exit(
+              verifyTwoFactor(
+                db,
+                {
+                  challengeToken: second.challengeToken,
+                  method: "totp",
+                  code,
+                  ip: "10.0.0.2",
+                },
+                KEY,
+                loginAt,
+              ),
+            ),
+          ],
+          { concurrency: "unbounded" },
+        );
+        expect(outcomes.filter((outcome) => Exit.isSuccess(outcome))).toHaveLength(1);
+        const failure = outcomes.find((outcome) => Exit.isFailure(outcome));
+        expect(failure ? failureTag(failure) : "success").toBe("InvalidTwoFactorCode");
+        expect((yield* Effect.promise(() => target.rows("SELECT id FROM sessions"))).length).toBe(
+          1,
+        );
+      }),
+    );
+  });
+
   test("consumes a recovery code only once when two requests arrive together", async () => {
     const now = new Date("2026-12-30T00:00:00.000Z");
     await run((db) =>
@@ -538,15 +656,20 @@ describe.each(TARGETS)("identity two-factor on $name", ({ create }) => {
           ),
         );
         expect(failureTag(again)).toBe("TwoFactorNotEnabled");
-        const requireError = yield* Effect.exit(
-          setTwoFactorPolicy(
-            db,
-            { userId: null, role: "editor", permissions: ["content.write"] },
-            { requireTwoFactor: true },
-            now,
-          ),
-        );
-        expect(failureTag(requireError)).toBe("Forbidden");
+        const nonAdmins: Actor[] = [
+          { userId: null, role: "designer", permissions: BUILT_IN_ROLE_PERMISSIONS.designer },
+          { userId: null, role: "editor", permissions: BUILT_IN_ROLE_PERMISSIONS.editor },
+          { userId: null, role: "author", permissions: BUILT_IN_ROLE_PERMISSIONS.author },
+          { userId: null, role: "anonymous", permissions: [] },
+        ];
+        for (const actor of nonAdmins) {
+          const requireError = yield* Effect.exit(
+            setTwoFactorPolicy(db, actor, { requireTwoFactor: true }, now),
+          );
+          expect(failureTag(requireError)).toBe("Forbidden");
+          const readError = yield* Effect.exit(readTwoFactorPolicy(db, actor));
+          expect(failureTag(readError)).toBe("Forbidden");
+        }
       }),
     );
   });

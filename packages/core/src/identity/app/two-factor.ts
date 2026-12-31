@@ -1,6 +1,12 @@
-import { and, eq, isNull, lt, ne, or } from "drizzle-orm";
+import { and, eq, gte, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import { Effect } from "effect";
-import { type Database, type DatabaseError, newId, publish } from "../../db/index.ts";
+import {
+  type Database,
+  type DatabaseError,
+  newId,
+  publish,
+  type Transaction,
+} from "../../db/index.ts";
 import { decryptSecret, encryptSecret, SecretUnavailable } from "../../operations/index.ts";
 import { type Actor, authorize } from "../domain/access.ts";
 import {
@@ -30,7 +36,6 @@ import {
   regenerateRecoveryCodesInput,
   TWO_FACTOR_SETUP_TTL_MS,
   type TwoFactorChallengePurpose,
-  type TwoFactorMethod,
   type TwoFactorStatus,
   twoFactorPolicyInput,
   verifyTwoFactorInput,
@@ -44,13 +49,72 @@ import {
 import { USER_LOGGED_IN } from "../events.ts";
 import { generateToken, hashToken, verifyUserPassword } from "./crypto.ts";
 import { identityTables } from "./identity-tables.ts";
-import { countRecentFailures } from "./login-attempts.ts";
 import { toUserView } from "./setup.ts";
 
 const POLICY_ID = "site";
 
 function invalid(fields: string[]): Effect.Effect<never, InvalidUserInput> {
   return Effect.fail(new InvalidUserInput({ fields }));
+}
+
+function countFailuresInTx(
+  tx: Transaction,
+  scope: "email" | "ip",
+  key: string,
+  since: Date,
+): Effect.Effect<number, DatabaseError> {
+  const attempts = identityTables(tx.dialect).loginAttempts;
+  return tx
+    .query((q) =>
+      q
+        .select({ id: attempts.id })
+        .from(attempts)
+        .where(
+          and(eq(attempts.scope, scope), eq(attempts.key, key), gte(attempts.attemptedAt, since)),
+        )
+        .limit(MAX_LOGIN_FAILURES),
+    )
+    .pipe(Effect.map((rows) => rows.length));
+}
+
+function readPolicyRequiredInTx(tx: Transaction): Effect.Effect<boolean, DatabaseError> {
+  const table = identityTables(tx.dialect).twoFactorPolicy;
+  return tx
+    .query((q) =>
+      q
+        .select({ require: table.requireTwoFactor })
+        .from(table)
+        .where(eq(table.id, POLICY_ID))
+        .limit(1),
+    )
+    .pipe(Effect.map((rows) => rows[0]?.require ?? false));
+}
+
+interface TwoFactorRow {
+  id: string;
+  userId: string;
+  secretEncrypted: string;
+  confirmedAt: Date | null;
+  setupExpiresAt: Date | null;
+  lastUsedStep: number | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+function lockTwoFactorRow(
+  tx: Transaction,
+  userId: string,
+): Effect.Effect<TwoFactorRow | undefined, DatabaseError> {
+  const table = identityTables(tx.dialect).twoFactor;
+  return tx
+    .query((q) =>
+      q
+        .update(table)
+        .set({ updatedAt: sql`${table.updatedAt}` })
+        .where(eq(table.userId, userId))
+        .returning(),
+    )
+    .pipe(Effect.map((rows) => rows[0]));
 }
 
 function readPolicyRequired(db: Database): Effect.Effect<boolean, DatabaseError> {
@@ -209,12 +273,6 @@ export function beginTwoFactorSetup(
       );
       if (!valid) return yield* Effect.fail(new InvalidCredentials());
     }
-    const existingRows = yield* db.read((q) =>
-      q.select().from(tables.twoFactor).where(eq(tables.twoFactor.userId, userId)).limit(1),
-    );
-    if (existingRows[0]?.confirmedAt != null) {
-      return yield* Effect.fail(new TwoFactorAlreadyEnabled());
-    }
     const secret = generateTotpSecret();
     const encrypted = yield* Effect.try({
       try: () => encryptSecret(key, secret),
@@ -222,30 +280,40 @@ export function beginTwoFactorSetup(
     });
     const expiresAt = new Date(now.getTime() + TWO_FACTOR_SETUP_TTL_MS);
     yield* db.transaction((tx) =>
-      tx.query((q) =>
-        q
-          .insert(tables.twoFactor)
-          .values({
-            id: newId(),
-            userId,
-            secretEncrypted: encrypted,
-            confirmedAt: null,
-            setupExpiresAt: expiresAt,
-            lastUsedStep: null,
-            createdAt: now,
-            updatedAt: now,
-          })
-          .onConflictDoUpdate({
-            target: tables.twoFactor.userId,
-            set: {
+      Effect.gen(function* () {
+        const inserted = yield* tx.query((q) =>
+          q
+            .insert(tables.twoFactor)
+            .values({
+              id: newId(),
+              userId,
               secretEncrypted: encrypted,
               confirmedAt: null,
               setupExpiresAt: expiresAt,
               lastUsedStep: null,
+              createdAt: now,
               updatedAt: now,
-            },
-          }),
-      ),
+            })
+            .onConflictDoNothing({ target: tables.twoFactor.userId })
+            .returning({ id: tables.twoFactor.id }),
+        );
+        if (inserted.length > 0) return;
+        const updated = yield* tx.query((q) =>
+          q
+            .update(tables.twoFactor)
+            .set({
+              secretEncrypted: encrypted,
+              setupExpiresAt: expiresAt,
+              lastUsedStep: null,
+              updatedAt: now,
+            })
+            .where(and(eq(tables.twoFactor.userId, userId), isNull(tables.twoFactor.confirmedAt)))
+            .returning({ id: tables.twoFactor.id }),
+        );
+        if (updated.length === 0) {
+          return yield* Effect.fail(new TwoFactorAlreadyEnabled());
+        }
+      }),
     );
     return {
       otpauthUri: buildOtpAuthUri(user.email, secret),
@@ -314,17 +382,23 @@ export function confirmTwoFactorSetup(
         if (user?.status !== "active") {
           return yield* Effect.fail(new InvalidTwoFactorChallenge());
         }
-        const rows = yield* tx.query((q) =>
-          q
-            .select()
-            .from(tables.twoFactor)
-            .where(eq(tables.twoFactor.userId, targetUserId))
-            .limit(1),
-        );
-        const row = rows[0];
+        const row = yield* lockTwoFactorRow(tx, targetUserId);
         if (row?.confirmedAt != null) return yield* Effect.fail(new TwoFactorAlreadyEnabled());
         if (!row || row.setupExpiresAt === null || row.setupExpiresAt.getTime() <= now.getTime()) {
-          return row ? { kind: "expired" as const, rowId: row.id } : { kind: "missing" as const };
+          if (row) {
+            yield* tx.query((q) =>
+              q
+                .delete(tables.twoFactor)
+                .where(
+                  and(
+                    eq(tables.twoFactor.id, row.id),
+                    isNull(tables.twoFactor.confirmedAt),
+                    lte(tables.twoFactor.setupExpiresAt, now),
+                  ),
+                ),
+            );
+          }
+          return { kind: "missing" as const };
         }
         const secret = yield* Effect.try({
           try: () => decryptSecret(key, row.secretEncrypted),
@@ -332,6 +406,20 @@ export function confirmTwoFactorSetup(
         });
         const step = verifyTotpCode(secret, parsed.data.code, now, null);
         if (step === undefined) return yield* Effect.fail(new InvalidTwoFactorCode());
+
+        const claimed = yield* tx.query((q) =>
+          q
+            .update(tables.twoFactor)
+            .set({
+              confirmedAt: now,
+              setupExpiresAt: null,
+              lastUsedStep: step,
+              updatedAt: now,
+            })
+            .where(and(eq(tables.twoFactor.id, row.id), isNull(tables.twoFactor.confirmedAt)))
+            .returning({ id: tables.twoFactor.id }),
+        );
+        if (claimed.length === 0) return yield* Effect.fail(new TwoFactorAlreadyEnabled());
 
         const recoveryCodes = generateRecoveryCodes();
         yield* tx.query((q) =>
@@ -350,17 +438,6 @@ export function confirmTwoFactorSetup(
             }),
           );
         }
-        yield* tx.query((q) =>
-          q
-            .update(tables.twoFactor)
-            .set({
-              confirmedAt: now,
-              setupExpiresAt: null,
-              lastUsedStep: step,
-              updatedAt: now,
-            })
-            .where(eq(tables.twoFactor.id, row.id)),
-        );
 
         let sessionToken: string | undefined;
         if (challengeToken && challengeId) {
@@ -418,11 +495,6 @@ export function confirmTwoFactorSetup(
       }),
     );
     if (result.kind !== "ok") {
-      if (result.kind === "expired") {
-        yield* db.transaction((tx) =>
-          tx.query((q) => q.delete(tables.twoFactor).where(eq(tables.twoFactor.id, result.rowId))),
-        );
-      }
       return yield* Effect.fail(new InvalidTwoFactorChallenge());
     }
     return result.value;
@@ -447,131 +519,149 @@ export function verifyTwoFactor(
   now: Date = new Date(),
 ): Effect.Effect<
   { user: UserView; sessionToken: string },
-  InvalidTwoFactorCode | InvalidTwoFactorChallenge | RateLimited | SecretUnavailable | DatabaseError
+  | InvalidUserInput
+  | InvalidTwoFactorCode
+  | InvalidTwoFactorChallenge
+  | RateLimited
+  | SecretUnavailable
+  | DatabaseError
 > {
   return Effect.gen(function* () {
+    const raw =
+      input && typeof input === "object" && "challengeToken" in input
+        ? (input as { challengeToken?: unknown }).challengeToken
+        : undefined;
+    if (typeof raw !== "string" || raw.length === 0) {
+      return yield* Effect.fail(new InvalidTwoFactorChallenge());
+    }
     const parsed = verifyTwoFactorInput.safeParse(input);
-    if (!parsed.success) return yield* Effect.fail(new InvalidTwoFactorChallenge());
+    if (!parsed.success) {
+      return yield* invalid(parsed.error.issues.map((issue) => issue.path.join(".") || "form"));
+    }
     const { challengeToken, method, code, ip } = parsed.data;
     const tokenHash = hashToken(challengeToken);
     const identity = identityTables(db.dialect);
-    const challengeRows = yield* db.read((q) =>
-      q
-        .select()
-        .from(identity.twoFactorChallenges)
-        .where(eq(identity.twoFactorChallenges.tokenHash, tokenHash))
-        .limit(1),
-    );
-    const challenge = challengeRows[0];
-    if (challenge?.purpose !== "verify" || challenge.expiresAt.getTime() <= now.getTime()) {
-      if (challenge && challenge.expiresAt.getTime() <= now.getTime()) {
-        yield* db.transaction((tx) =>
-          tx.query((q) =>
-            q
-              .delete(identity.twoFactorChallenges)
-              .where(eq(identity.twoFactorChallenges.id, challenge.id)),
-          ),
-        );
-      }
-      return yield* Effect.fail(new InvalidTwoFactorChallenge());
-    }
-    const userRows = yield* db.read((q) =>
-      q.select().from(identity.users).where(eq(identity.users.id, challenge.userId)).limit(1),
-    );
-    const user = userRows[0];
-    if (user?.status !== "active") {
-      return yield* Effect.fail(new InvalidTwoFactorChallenge());
-    }
-
+    const sessionToken = generateToken();
     const since = new Date(now.getTime() - LOGIN_WINDOW_MS);
-    const emailFailures = yield* countRecentFailures(db, "email", user.email, since);
-    const ipFailures = yield* countRecentFailures(db, "ip", ip, since);
-    if (
-      challenge.attempts >= MAX_TWO_FACTOR_ATTEMPTS ||
-      emailFailures >= MAX_LOGIN_FAILURES ||
-      ipFailures >= MAX_LOGIN_FAILURES
-    ) {
-      yield* db.transaction((tx) =>
-        tx.query((q) =>
+    type Outcome =
+      | { kind: "ok"; user: UserView }
+      | { kind: "invalid_code" }
+      | { kind: "invalid_challenge" }
+      | { kind: "rate_limited" };
+
+    const outcome = yield* db.transaction((tx) =>
+      Effect.gen(function* () {
+        const challengeRows = yield* tx.query((q) =>
           q
-            .delete(identity.twoFactorChallenges)
-            .where(eq(identity.twoFactorChallenges.id, challenge.id)),
-        ),
-      );
-      return yield* Effect.fail(new RateLimited());
-    }
-
-    const tfRows = yield* db.read((q) =>
-      q.select().from(identity.twoFactor).where(eq(identity.twoFactor.userId, user.id)).limit(1),
-    );
-    const tfRow = tfRows[0];
-    if (!tfRow || tfRow.confirmedAt === null) {
-      return yield* Effect.fail(new InvalidTwoFactorChallenge());
-    }
-
-    let matchedStep: number | undefined;
-    let recoveryId: string | undefined;
-    if (method === "totp") {
-      const secret = yield* Effect.try({
-        try: () => decryptSecret(key, tfRow.secretEncrypted),
-        catch: () => new SecretUnavailable({ reason: "decrypt" }),
-      });
-      matchedStep = verifyTotpCode(secret, code, now, tfRow.lastUsedStep);
-    } else {
-      const codes = yield* db.read((q) =>
-        q
-          .select({
-            id: identity.twoFactorRecoveryCodes.id,
-            codeHash: identity.twoFactorRecoveryCodes.codeHash,
-          })
-          .from(identity.twoFactorRecoveryCodes)
-          .where(
-            and(
-              eq(identity.twoFactorRecoveryCodes.userId, user.id),
-              isNull(identity.twoFactorRecoveryCodes.usedAt),
-            ),
-          )
-          .limit(20),
-      );
-      recoveryId = findRecoveryCode(codes, key, code)?.id;
-    }
-
-    const failed = method === "totp" ? matchedStep === undefined : recoveryId === undefined;
-    if (failed) {
-      const attemptNumber = challenge.attempts + 1;
-      yield* db.transaction((tx) =>
-        Effect.gen(function* () {
-          const attemptsTable = identity.loginAttempts;
-          yield* tx.query((q) =>
-            q.insert(attemptsTable).values([
-              { id: newId(), scope: "email", key: user.email, attemptedAt: now },
-              { id: newId(), scope: "ip", key: ip, attemptedAt: now },
-            ]),
-          );
-          if (attemptNumber >= MAX_TWO_FACTOR_ATTEMPTS) {
+            .select()
+            .from(identity.twoFactorChallenges)
+            .where(eq(identity.twoFactorChallenges.tokenHash, tokenHash))
+            .limit(1),
+        );
+        const challenge = challengeRows[0];
+        if (challenge?.purpose !== "verify" || challenge.expiresAt.getTime() <= now.getTime()) {
+          if (challenge && challenge.expiresAt.getTime() <= now.getTime()) {
             yield* tx.query((q) =>
               q
                 .delete(identity.twoFactorChallenges)
                 .where(eq(identity.twoFactorChallenges.id, challenge.id)),
             );
-          } else {
-            yield* tx.query((q) =>
-              q
-                .update(identity.twoFactorChallenges)
-                .set({ attempts: attemptNumber })
-                .where(eq(identity.twoFactorChallenges.id, challenge.id)),
-            );
           }
-        }),
-      );
-      if (attemptNumber >= MAX_TWO_FACTOR_ATTEMPTS) return yield* Effect.fail(new RateLimited());
-      return yield* Effect.fail(new InvalidTwoFactorCode());
-    }
+          return { kind: "invalid_challenge" } satisfies Outcome;
+        }
+        const userRows = yield* tx.query((q) =>
+          q.select().from(identity.users).where(eq(identity.users.id, challenge.userId)).limit(1),
+        );
+        const user = userRows[0];
+        if (user?.status !== "active") {
+          yield* tx.query((q) =>
+            q
+              .delete(identity.twoFactorChallenges)
+              .where(eq(identity.twoFactorChallenges.id, challenge.id)),
+          );
+          return { kind: "invalid_challenge" } satisfies Outcome;
+        }
 
-    const sessionToken = generateToken();
-    yield* db.transaction((tx) =>
-      Effect.gen(function* () {
-        if (method === "totp" && matchedStep !== undefined) {
+        const emailFailures = yield* countFailuresInTx(tx, "email", user.email, since);
+        const ipFailures = yield* countFailuresInTx(tx, "ip", ip, since);
+        if (emailFailures >= MAX_LOGIN_FAILURES || ipFailures >= MAX_LOGIN_FAILURES) {
+          yield* tx.query((q) =>
+            q
+              .delete(identity.twoFactorChallenges)
+              .where(eq(identity.twoFactorChallenges.id, challenge.id)),
+          );
+          return { kind: "rate_limited" } satisfies Outcome;
+        }
+
+        const attemptsTable = identity.twoFactorChallenges;
+        const claimedAttempt = yield* tx.query((q) =>
+          q
+            .update(attemptsTable)
+            .set({ attempts: sql`${attemptsTable.attempts} + 1` })
+            .where(
+              and(
+                eq(attemptsTable.id, challenge.id),
+                lt(attemptsTable.attempts, MAX_TWO_FACTOR_ATTEMPTS),
+              ),
+            )
+            .returning({ attempts: attemptsTable.attempts }),
+        );
+        const attemptNumber = claimedAttempt[0]?.attempts;
+        if (attemptNumber === undefined) {
+          const exists = yield* tx.query((q) =>
+            q
+              .select({ id: attemptsTable.id })
+              .from(attemptsTable)
+              .where(eq(attemptsTable.id, challenge.id))
+              .limit(1),
+          );
+          if (exists.length === 0) return { kind: "invalid_challenge" } satisfies Outcome;
+          yield* tx.query((q) => q.delete(attemptsTable).where(eq(attemptsTable.id, challenge.id)));
+          return { kind: "rate_limited" } satisfies Outcome;
+        }
+
+        const tfRows = yield* tx.query((q) =>
+          q
+            .select()
+            .from(identity.twoFactor)
+            .where(eq(identity.twoFactor.userId, user.id))
+            .limit(1),
+        );
+        const tfRow = tfRows[0];
+        if (!tfRow || tfRow.confirmedAt === null) {
+          yield* tx.query((q) => q.delete(attemptsTable).where(eq(attemptsTable.id, challenge.id)));
+          return { kind: "invalid_challenge" } satisfies Outcome;
+        }
+
+        let matchedStep: number | undefined;
+        let recoveryId: string | undefined;
+        if (method === "totp") {
+          const secret = yield* Effect.try({
+            try: () => decryptSecret(key, tfRow.secretEncrypted),
+            catch: () => new SecretUnavailable({ reason: "decrypt" }),
+          });
+          matchedStep = verifyTotpCode(secret, code, now, tfRow.lastUsedStep);
+        } else {
+          const codes = yield* tx.query((q) =>
+            q
+              .select({
+                id: identity.twoFactorRecoveryCodes.id,
+                codeHash: identity.twoFactorRecoveryCodes.codeHash,
+              })
+              .from(identity.twoFactorRecoveryCodes)
+              .where(
+                and(
+                  eq(identity.twoFactorRecoveryCodes.userId, user.id),
+                  isNull(identity.twoFactorRecoveryCodes.usedAt),
+                ),
+              )
+              .limit(20),
+          );
+          recoveryId = findRecoveryCode(codes, key, code)?.id;
+        }
+
+        let accepted = method === "totp" ? matchedStep !== undefined : recoveryId !== undefined;
+        if (accepted && method === "totp" && matchedStep !== undefined) {
           const updated = yield* tx.query((q) =>
             q
               .update(identity.twoFactor)
@@ -587,8 +677,8 @@ export function verifyTwoFactor(
               )
               .returning({ id: identity.twoFactor.id }),
           );
-          if (updated.length === 0) return yield* Effect.fail(new InvalidTwoFactorCode());
-        } else if (method === "recovery" && recoveryId) {
+          if (updated.length === 0) accepted = false;
+        } else if (accepted && method === "recovery" && recoveryId) {
           const consumed = yield* tx.query((q) =>
             q
               .update(identity.twoFactorRecoveryCodes)
@@ -601,13 +691,36 @@ export function verifyTwoFactor(
               )
               .returning({ id: identity.twoFactorRecoveryCodes.id }),
           );
-          if (consumed.length === 0) return yield* Effect.fail(new InvalidTwoFactorCode());
+          if (consumed.length === 0) accepted = false;
         }
+
+        if (!accepted) {
+          yield* tx.query((q) =>
+            q.insert(identity.loginAttempts).values([
+              { id: newId(), scope: "email", key: user.email, attemptedAt: now },
+              { id: newId(), scope: "ip", key: ip, attemptedAt: now },
+            ]),
+          );
+          const afterEmail = yield* countFailuresInTx(tx, "email", user.email, since);
+          const afterIp = yield* countFailuresInTx(tx, "ip", ip, since);
+          if (
+            attemptNumber >= MAX_TWO_FACTOR_ATTEMPTS ||
+            afterEmail >= MAX_LOGIN_FAILURES ||
+            afterIp >= MAX_LOGIN_FAILURES
+          ) {
+            yield* tx.query((q) =>
+              q.delete(attemptsTable).where(eq(attemptsTable.id, challenge.id)),
+            );
+            return { kind: "rate_limited" } satisfies Outcome;
+          }
+          return { kind: "invalid_code" } satisfies Outcome;
+        }
+
         const claimed = yield* tx.query((q) =>
           q
-            .delete(identity.twoFactorChallenges)
-            .where(eq(identity.twoFactorChallenges.id, challenge.id))
-            .returning({ id: identity.twoFactorChallenges.id }),
+            .delete(attemptsTable)
+            .where(eq(attemptsTable.id, challenge.id))
+            .returning({ id: attemptsTable.id }),
         );
         if (claimed.length === 0) return yield* Effect.fail(new InvalidTwoFactorChallenge());
         yield* tx.query((q) =>
@@ -635,52 +748,15 @@ export function verifyTwoFactor(
           payload: { userId: user.id },
           actorId: user.id,
         });
+        return { kind: "ok", user: toUserView(user) } satisfies Outcome;
       }),
     );
-    return { user: toUserView(user), sessionToken };
-  });
-}
-
-function verifySecondFactor(
-  db: Database,
-  userId: string,
-  method: TwoFactorMethod,
-  code: string,
-  key: Buffer,
-  now: Date,
-): Effect.Effect<"ok" | "invalid" | "not_enabled", SecretUnavailable | DatabaseError> {
-  return Effect.gen(function* () {
-    const identity = identityTables(db.dialect);
-    const rows = yield* db.read((q) =>
-      q.select().from(identity.twoFactor).where(eq(identity.twoFactor.userId, userId)).limit(1),
-    );
-    const row = rows[0];
-    if (!row || row.confirmedAt === null) return "not_enabled" as const;
-    if (method === "totp") {
-      const secret = yield* Effect.try({
-        try: () => decryptSecret(key, row.secretEncrypted),
-        catch: () => new SecretUnavailable({ reason: "decrypt" }),
-      });
-      return verifyTotpCode(secret, code, now, null) === undefined
-        ? ("invalid" as const)
-        : ("ok" as const);
+    if (outcome.kind === "invalid_challenge") {
+      return yield* Effect.fail(new InvalidTwoFactorChallenge());
     }
-    const codes = yield* db.read((q) =>
-      q
-        .select({
-          id: identity.twoFactorRecoveryCodes.id,
-          codeHash: identity.twoFactorRecoveryCodes.codeHash,
-        })
-        .from(identity.twoFactorRecoveryCodes)
-        .where(
-          and(
-            eq(identity.twoFactorRecoveryCodes.userId, userId),
-            isNull(identity.twoFactorRecoveryCodes.usedAt),
-          ),
-        )
-        .limit(20),
-    );
-    return findRecoveryCode(codes, key, code) ? ("ok" as const) : ("invalid" as const);
+    if (outcome.kind === "rate_limited") return yield* Effect.fail(new RateLimited());
+    if (outcome.kind === "invalid_code") return yield* Effect.fail(new InvalidTwoFactorCode());
+    return { user: outcome.user, sessionToken };
   });
 }
 
@@ -716,20 +792,72 @@ export function disableTwoFactor(
       verifyUserPassword(parsed.data.password, user.passwordHash),
     );
     if (!validPassword) return yield* Effect.fail(new InvalidCredentials());
-    const outcome = yield* verifySecondFactor(
-      db,
-      userId,
-      parsed.data.method,
-      parsed.data.code,
-      key,
-      now,
-    );
-    if (outcome === "not_enabled") return yield* Effect.fail(new TwoFactorNotEnabled());
-    if (outcome === "invalid") return yield* Effect.fail(new InvalidTwoFactorCode());
-    const required = yield* readPolicyRequired(db);
-    if (required) return yield* Effect.fail(new TwoFactorRequired());
-    yield* db.transaction((tx) =>
+
+    type DisableOutcome = "ok" | "not_enabled" | "required" | "invalid";
+    const outcome = yield* db.transaction((tx) =>
       Effect.gen(function* () {
+        const row = yield* lockTwoFactorRow(tx, userId);
+        if (!row || row.confirmedAt === null) {
+          return "not_enabled" satisfies DisableOutcome;
+        }
+        if (yield* readPolicyRequiredInTx(tx)) {
+          return "required" satisfies DisableOutcome;
+        }
+        if (parsed.data.method === "totp") {
+          const secret = yield* Effect.try({
+            try: () => decryptSecret(key, row.secretEncrypted),
+            catch: () => new SecretUnavailable({ reason: "decrypt" }),
+          });
+          const step = verifyTotpCode(secret, parsed.data.code, now, row.lastUsedStep);
+          if (step === undefined) return "invalid" satisfies DisableOutcome;
+          const updated = yield* tx.query((q) =>
+            q
+              .update(tables.twoFactor)
+              .set({ lastUsedStep: step, updatedAt: now })
+              .where(
+                and(
+                  eq(tables.twoFactor.id, row.id),
+                  or(
+                    isNull(tables.twoFactor.lastUsedStep),
+                    lt(tables.twoFactor.lastUsedStep, step),
+                  ),
+                ),
+              )
+              .returning({ id: tables.twoFactor.id }),
+          );
+          if (updated.length === 0) return "invalid" satisfies DisableOutcome;
+        } else {
+          const codes = yield* tx.query((q) =>
+            q
+              .select({
+                id: tables.twoFactorRecoveryCodes.id,
+                codeHash: tables.twoFactorRecoveryCodes.codeHash,
+              })
+              .from(tables.twoFactorRecoveryCodes)
+              .where(
+                and(
+                  eq(tables.twoFactorRecoveryCodes.userId, userId),
+                  isNull(tables.twoFactorRecoveryCodes.usedAt),
+                ),
+              )
+              .limit(20),
+          );
+          const match = findRecoveryCode(codes, key, parsed.data.code);
+          if (!match) return "invalid" satisfies DisableOutcome;
+          const consumed = yield* tx.query((q) =>
+            q
+              .update(tables.twoFactorRecoveryCodes)
+              .set({ usedAt: now })
+              .where(
+                and(
+                  eq(tables.twoFactorRecoveryCodes.id, match.id),
+                  isNull(tables.twoFactorRecoveryCodes.usedAt),
+                ),
+              )
+              .returning({ id: tables.twoFactorRecoveryCodes.id }),
+          );
+          if (consumed.length === 0) return "invalid" satisfies DisableOutcome;
+        }
         yield* tx.query((q) =>
           q
             .delete(tables.twoFactorRecoveryCodes)
@@ -757,8 +885,12 @@ export function disableTwoFactor(
             q.delete(tables.sessions).where(eq(tables.sessions.userId, userId)),
           );
         }
+        return "ok" satisfies DisableOutcome;
       }),
     );
+    if (outcome === "not_enabled") return yield* Effect.fail(new TwoFactorNotEnabled());
+    if (outcome === "required") return yield* Effect.fail(new TwoFactorRequired());
+    if (outcome === "invalid") return yield* Effect.fail(new InvalidTwoFactorCode());
   });
 }
 
@@ -787,13 +919,11 @@ export function regenerateRecoveryCodes(
       verifyUserPassword(parsed.data.password, user.passwordHash),
     );
     if (!validPassword) return yield* Effect.fail(new InvalidCredentials());
-    const tfRows = yield* db.read((q) =>
-      q.select().from(tables.twoFactor).where(eq(tables.twoFactor.userId, userId)).limit(1),
-    );
-    if (tfRows[0]?.confirmedAt == null) return yield* Effect.fail(new TwoFactorNotEnabled());
     const recoveryCodes = generateRecoveryCodes();
-    yield* db.transaction((tx) =>
+    const changed = yield* db.transaction((tx) =>
       Effect.gen(function* () {
+        const row = yield* lockTwoFactorRow(tx, userId);
+        if (!row || row.confirmedAt === null) return false;
         yield* tx.query((q) =>
           q
             .delete(tables.twoFactorRecoveryCodes)
@@ -816,8 +946,10 @@ export function regenerateRecoveryCodes(
             .set({ updatedAt: now })
             .where(eq(tables.twoFactor.userId, userId)),
         );
+        return true;
       }),
     );
+    if (!changed) return yield* Effect.fail(new TwoFactorNotEnabled());
     return { recoveryCodes: recoveryCodes.map((code) => formatRecoveryCode(code)) };
   });
 }

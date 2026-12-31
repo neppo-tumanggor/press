@@ -203,5 +203,6 @@
   "security_load_error": "无法加载安全设置。",
   "profile_title": "个人资料",
   "two_factor_copied": "已复制。",
-  "two_factor_recovery_login_hint": "输入您保存的一个恢复码。"
+  "two_factor_recovery_login_hint": "输入您保存的一个恢复码。",
+  "two_factor_recovery_download": "下载恢复码"
 }

@@ -203,5 +203,6 @@
   "security_load_error": "Could not load security settings.",
   "profile_title": "Profile",
   "two_factor_copied": "Copied.",
-  "two_factor_recovery_login_hint": "Enter one of your saved recovery codes."
+  "two_factor_recovery_login_hint": "Enter one of your saved recovery codes.",
+  "two_factor_recovery_download": "Download codes"
 }

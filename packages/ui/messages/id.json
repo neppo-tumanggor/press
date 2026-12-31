@@ -203,5 +203,6 @@
   "security_load_error": "Pengaturan keamanan belum dapat dimuat.",
   "profile_title": "Profil",
   "two_factor_copied": "Disalin.",
-  "two_factor_recovery_login_hint": "Masukkan salah satu kode pemulihan yang Anda simpan."
+  "two_factor_recovery_login_hint": "Masukkan salah satu kode pemulihan yang Anda simpan.",
+  "two_factor_recovery_download": "Unduh kode"
 }

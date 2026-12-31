@@ -116,6 +116,39 @@ test("enables, logs in, recovers, disables, and protects all two-factor API rout
     challenge: null,
   });
 
+  for (const [handler, path, body] of [
+    [postTwoFactorSetup, "/_press/api/auth/two-factor/setup", { password }],
+    [postTwoFactorConfirm, "/_press/api/auth/two-factor/confirm", { code: "123456" }],
+    [
+      postTwoFactorDisable,
+      "/_press/api/auth/two-factor/disable",
+      { password, method: "totp", code: "123456" },
+    ],
+    [postTwoFactorRecoveryCodes, "/_press/api/auth/two-factor/recovery-codes", { password }],
+  ] as const) {
+    const response = await handler(
+      new Request(`http://localhost${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie },
+        body: JSON.stringify(body),
+      }),
+      env,
+    );
+    expect(response.status).toBe(403);
+    expect(((await response.json()) as { error: { code: string } }).error.code).toBe(
+      "csrf_rejected",
+    );
+  }
+  const noCsrfPolicy = await putSecuritySettings(
+    new Request("http://localhost/_press/api/settings/security", {
+      method: "PUT",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ requireTwoFactor: true }),
+    }),
+    env,
+  );
+  expect(noCsrfPolicy.status).toBe(403);
+
   expect(
     (
       await postTwoFactorSetup(
@@ -192,6 +225,19 @@ test("enables, logs in, recovers, disables, and protects all two-factor API rout
     twoFactor: null,
     challenge: "verify",
   });
+  const malformed = await postTwoFactorVerify(
+    jsonRequest(
+      "http://localhost/_press/api/auth/two-factor/verify",
+      { method: "bogus", code: "123456" },
+      { cookie: challengeCookie },
+    ),
+    env,
+  );
+  expect(malformed.status).toBe(400);
+  expect(((await malformed.json()) as { error: { code: string } }).error.code).toBe(
+    "invalid_input",
+  );
+  expect(cookiesOf(malformed)).toHaveLength(0);
 
   // CSRF must reject a mutating request carrying only the press_2fa cookie.
   const noOrigin = new Request("http://localhost/_press/api/auth/two-factor/verify", {

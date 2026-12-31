@@ -55,6 +55,16 @@ function RecoveryCodes({
       setCopied(false);
     }
   }
+  function download(): void {
+    if (typeof URL.createObjectURL !== "function") return;
+    const blob = new Blob([`${codes.join("\n")}\n`], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "press-recovery-codes.txt";
+    link.click();
+    URL.revokeObjectURL(url);
+  }
   return (
     <div className={styles.notice} role="status">
       <h2 className={styles.subheading}>{m.two_factor_recovery_title({}, { locale })}</h2>
@@ -67,6 +77,9 @@ function RecoveryCodes({
       <div className={styles.actions}>
         <Button type="button" variant="secondary" onClick={() => void copy()}>
           {m.two_factor_recovery_copy({}, { locale })}
+        </Button>
+        <Button type="button" variant="secondary" onClick={download}>
+          {m.two_factor_recovery_download({}, { locale })}
         </Button>
         {onDone ? (
           <Button type="button" onClick={onDone}>

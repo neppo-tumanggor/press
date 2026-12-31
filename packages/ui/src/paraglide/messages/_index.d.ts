@@ -1108,6 +1108,13 @@ export const two_factor_recovery_done: ((inputs?: Two_Factor_Recovery_DoneInputs
 /**
 * | output |
 * | --- |
+* | "Download codes" |
+*
+*/
+export const two_factor_recovery_download: ((inputs?: Two_Factor_Recovery_DownloadInputs, options?: { locale?: "en" | "id" | "zh-CN" }) => LocalizedString) & __ParaglideMessageMetadata<Two_Factor_Recovery_DownloadInputs, { locale?: "en" | "id" | "zh-CN" }, {}>;
+/**
+* | output |
+* | --- |
 * | "Enter one of your saved recovery codes." |
 *
 */
@@ -1586,6 +1593,7 @@ export type Two_Factor_Login_Use_RecoveryInputs = {};
 export type Two_Factor_Login_Use_TotpInputs = {};
 export type Two_Factor_Recovery_CopyInputs = {};
 export type Two_Factor_Recovery_DoneInputs = {};
+export type Two_Factor_Recovery_DownloadInputs = {};
 export type Two_Factor_Recovery_Login_HintInputs = {};
 export type Two_Factor_Recovery_RemainingInputs = { count: NonNullable<unknown> };
 export type Two_Factor_Recovery_TitleInputs = {};

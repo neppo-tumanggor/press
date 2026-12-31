@@ -514,7 +514,17 @@ export async function getTwoFactorStatusHandler(
     if (!userId) return yield* Effect.fail(new InvalidTwoFactorChallenge());
     return yield* getTwoFactorStatus(db, userId);
   }).pipe(Effect.scoped);
-  return runScoped(program, (status) => json(status));
+  const clearChallengeOnError = (error: unknown) => {
+    const tag =
+      error && typeof error === "object" && "_tag" in error
+        ? (error as { _tag: unknown })._tag
+        : undefined;
+    if (!session.user && tag === "InvalidTwoFactorChallenge") {
+      return withCookies(mapIdentityError(error), [clearTwoFactorCookie(request, env)]);
+    }
+    return undefined;
+  };
+  return runScoped(program, (status) => json(status), clearChallengeOnError);
 }
 
 export async function postTwoFactorSetup(
@@ -553,7 +563,17 @@ export async function postTwoFactorSetup(
       passwordAlreadyVerified: true,
     });
   }).pipe(Effect.scoped);
-  return runScoped(program, (result) => json(result));
+  const clearChallengeOnError = (error: unknown) => {
+    const tag =
+      error && typeof error === "object" && "_tag" in error
+        ? (error as { _tag: unknown })._tag
+        : undefined;
+    if (!session.user && tag === "InvalidTwoFactorChallenge") {
+      return withCookies(mapIdentityError(error), [clearTwoFactorCookie(request, env)]);
+    }
+    return undefined;
+  };
+  return runScoped(program, (result) => json(result), clearChallengeOnError);
 }
 
 export async function postTwoFactorConfirm(
