@@ -14,6 +14,11 @@ const storedTheme = readCookie(cookie, "press_theme");
 const theme: Theme = isTheme(storedTheme) ? storedTheme : "system";
 const session = await lookupRequestSession(Astro.request);
 const permissions = session.ok ? (session.actor?.permissions ?? []) : [];
+const showTwoFactorReminder =
+  session.ok &&
+  session.user?.role === "admin" &&
+  session.twoFactor?.enabled === false &&
+  session.twoFactor.required === false;
 ---
 
 <!doctype html>
@@ -33,6 +38,12 @@ const permissions = session.ok ? (session.actor?.permissions ?? []) : [];
     </script>
   </head>
   <body>
-    <Dashboard client:load locale={locale} theme={theme} permissions={permissions} />
+    <Dashboard
+      client:load
+      locale={locale}
+      theme={theme}
+      permissions={permissions}
+      showTwoFactorReminder={showTwoFactorReminder}
+    />
   </body>
 </html>

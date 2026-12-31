@@ -79,6 +79,21 @@ export const MIGRATIONS: Record<"sqlite" | "postgres", Migration[]> = {
         "\nINSERT INTO `roles` (`id`,`key`,`name`,`name_key`,`description`,`is_built_in`,`created_at`,`updated_at`) VALUES\n\t('01900000-0000-7000-8000-000000000001','admin','Admin','admin',NULL,1,0,0),\n\t('01900000-0000-7000-8000-000000000002','designer','Designer','designer',NULL,1,0,0),\n\t('01900000-0000-7000-8000-000000000003','editor','Editor','editor',NULL,1,0,0),\n\t('01900000-0000-7000-8000-000000000004','author','Author','author',NULL,1,0,0);",
         "\nINSERT INTO `role_permissions` (`role_id`,`permission`) VALUES\n\t('01900000-0000-7000-8000-000000000001','users.manage'),\n\t('01900000-0000-7000-8000-000000000001','site.manage'),\n\t('01900000-0000-7000-8000-000000000001','extensions.manage'),\n\t('01900000-0000-7000-8000-000000000001','design.manage'),\n\t('01900000-0000-7000-8000-000000000001','content.types.manage'),\n\t('01900000-0000-7000-8000-000000000001','content.write'),\n\t('01900000-0000-7000-8000-000000000001','content.write.own'),\n\t('01900000-0000-7000-8000-000000000001','content.publish'),\n\t('01900000-0000-7000-8000-000000000001','content.publish.own'),\n\t('01900000-0000-7000-8000-000000000001','media.manage'),\n\t('01900000-0000-7000-8000-000000000001','engagement.moderate'),\n\t('01900000-0000-7000-8000-000000000001','insights.read'),\n\t('01900000-0000-7000-8000-000000000001','audit.read'),\n\t('01900000-0000-7000-8000-000000000002','design.manage'),\n\t('01900000-0000-7000-8000-000000000002','content.write'),\n\t('01900000-0000-7000-8000-000000000002','content.publish'),\n\t('01900000-0000-7000-8000-000000000002','media.manage'),\n\t('01900000-0000-7000-8000-000000000003','content.write'),\n\t('01900000-0000-7000-8000-000000000003','content.publish'),\n\t('01900000-0000-7000-8000-000000000003','media.manage'),\n\t('01900000-0000-7000-8000-000000000003','engagement.moderate'),\n\t('01900000-0000-7000-8000-000000000004','content.write.own'),\n\t('01900000-0000-7000-8000-000000000004','content.publish.own'),\n\t('01900000-0000-7000-8000-000000000004','media.manage');"
       ]
+    },
+    {
+      "name": "0007_add-two-factor",
+      "hash": "26ecfcd68729a81d166dc0981c26372180bac0b1c0f0183bcff78aa1f29d5798",
+      "statements": [
+        "CREATE TABLE `two_factor` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`user_id` text NOT NULL,\n\t`secret_encrypted` text NOT NULL,\n\t`confirmed_at` integer,\n\t`setup_expires_at` integer,\n\t`last_used_step` integer,\n\t`created_at` integer NOT NULL,\n\t`updated_at` integer NOT NULL\n);\n",
+        "\nCREATE UNIQUE INDEX `two_factor_user_id_unique` ON `two_factor` (`user_id`);",
+        "\nCREATE TABLE `two_factor_challenges` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`user_id` text NOT NULL,\n\t`purpose` text NOT NULL,\n\t`token_hash` text NOT NULL,\n\t`attempts` integer DEFAULT 0 NOT NULL,\n\t`expires_at` integer NOT NULL,\n\t`created_at` integer NOT NULL\n);\n",
+        "\nCREATE UNIQUE INDEX `two_factor_challenges_token_hash_unique` ON `two_factor_challenges` (`token_hash`);",
+        "\nCREATE INDEX `two_factor_challenges_user_id` ON `two_factor_challenges` (`user_id`);",
+        "\nCREATE INDEX `two_factor_challenges_expires_at` ON `two_factor_challenges` (`expires_at`);",
+        "\nCREATE TABLE `two_factor_policy` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`require_two_factor` integer DEFAULT false NOT NULL,\n\t`updated_by` text,\n\t`updated_at` integer NOT NULL\n);\n",
+        "\nCREATE TABLE `two_factor_recovery_codes` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`user_id` text NOT NULL,\n\t`code_hash` text NOT NULL,\n\t`used_at` integer,\n\t`created_at` integer NOT NULL\n);\n",
+        "\nCREATE INDEX `two_factor_recovery_codes_user_used` ON `two_factor_recovery_codes` (`user_id`,`used_at`);"
+      ]
     }
   ],
   "postgres": [
@@ -157,6 +172,21 @@ export const MIGRATIONS: Record<"sqlite" | "postgres", Migration[]> = {
         "\nCREATE INDEX \"users_status_role\" ON \"users\" USING btree (\"status\",\"role\");",
         "\nINSERT INTO \"roles\" (\"id\",\"key\",\"name\",\"name_key\",\"description\",\"is_built_in\",\"created_at\",\"updated_at\") VALUES\n\t('01900000-0000-7000-8000-000000000001','admin','Admin','admin',NULL,true,'1970-01-01T00:00:00.000Z','1970-01-01T00:00:00.000Z'),\n\t('01900000-0000-7000-8000-000000000002','designer','Designer','designer',NULL,true,'1970-01-01T00:00:00.000Z','1970-01-01T00:00:00.000Z'),\n\t('01900000-0000-7000-8000-000000000003','editor','Editor','editor',NULL,true,'1970-01-01T00:00:00.000Z','1970-01-01T00:00:00.000Z'),\n\t('01900000-0000-7000-8000-000000000004','author','Author','author',NULL,true,'1970-01-01T00:00:00.000Z','1970-01-01T00:00:00.000Z');",
         "\nINSERT INTO \"role_permissions\" (\"role_id\",\"permission\") VALUES\n\t('01900000-0000-7000-8000-000000000001','users.manage'),\n\t('01900000-0000-7000-8000-000000000001','site.manage'),\n\t('01900000-0000-7000-8000-000000000001','extensions.manage'),\n\t('01900000-0000-7000-8000-000000000001','design.manage'),\n\t('01900000-0000-7000-8000-000000000001','content.types.manage'),\n\t('01900000-0000-7000-8000-000000000001','content.write'),\n\t('01900000-0000-7000-8000-000000000001','content.write.own'),\n\t('01900000-0000-7000-8000-000000000001','content.publish'),\n\t('01900000-0000-7000-8000-000000000001','content.publish.own'),\n\t('01900000-0000-7000-8000-000000000001','media.manage'),\n\t('01900000-0000-7000-8000-000000000001','engagement.moderate'),\n\t('01900000-0000-7000-8000-000000000001','insights.read'),\n\t('01900000-0000-7000-8000-000000000001','audit.read'),\n\t('01900000-0000-7000-8000-000000000002','design.manage'),\n\t('01900000-0000-7000-8000-000000000002','content.write'),\n\t('01900000-0000-7000-8000-000000000002','content.publish'),\n\t('01900000-0000-7000-8000-000000000002','media.manage'),\n\t('01900000-0000-7000-8000-000000000003','content.write'),\n\t('01900000-0000-7000-8000-000000000003','content.publish'),\n\t('01900000-0000-7000-8000-000000000003','media.manage'),\n\t('01900000-0000-7000-8000-000000000003','engagement.moderate'),\n\t('01900000-0000-7000-8000-000000000004','content.write.own'),\n\t('01900000-0000-7000-8000-000000000004','content.publish.own'),\n\t('01900000-0000-7000-8000-000000000004','media.manage');"
+      ]
+    },
+    {
+      "name": "0007_add-two-factor",
+      "hash": "d61ea5c044e997984c81aa3789d58788c56b2c5ca04be448bafeaa31ab15148e",
+      "statements": [
+        "CREATE TABLE \"two_factor\" (\n\t\"id\" uuid PRIMARY KEY NOT NULL,\n\t\"user_id\" uuid NOT NULL,\n\t\"secret_encrypted\" text NOT NULL,\n\t\"confirmed_at\" timestamp (3) with time zone,\n\t\"setup_expires_at\" timestamp (3) with time zone,\n\t\"last_used_step\" integer,\n\t\"created_at\" timestamp (3) with time zone NOT NULL,\n\t\"updated_at\" timestamp (3) with time zone NOT NULL\n);\n",
+        "\nCREATE TABLE \"two_factor_challenges\" (\n\t\"id\" uuid PRIMARY KEY NOT NULL,\n\t\"user_id\" uuid NOT NULL,\n\t\"purpose\" text NOT NULL,\n\t\"token_hash\" text NOT NULL,\n\t\"attempts\" integer DEFAULT 0 NOT NULL,\n\t\"expires_at\" timestamp (3) with time zone NOT NULL,\n\t\"created_at\" timestamp (3) with time zone NOT NULL\n);\n",
+        "\nCREATE TABLE \"two_factor_policy\" (\n\t\"id\" text PRIMARY KEY NOT NULL,\n\t\"require_two_factor\" boolean DEFAULT false NOT NULL,\n\t\"updated_by\" uuid,\n\t\"updated_at\" timestamp (3) with time zone NOT NULL\n);\n",
+        "\nCREATE TABLE \"two_factor_recovery_codes\" (\n\t\"id\" uuid PRIMARY KEY NOT NULL,\n\t\"user_id\" uuid NOT NULL,\n\t\"code_hash\" text NOT NULL,\n\t\"used_at\" timestamp (3) with time zone,\n\t\"created_at\" timestamp (3) with time zone NOT NULL\n);\n",
+        "\nCREATE UNIQUE INDEX \"two_factor_user_id_unique\" ON \"two_factor\" USING btree (\"user_id\");",
+        "\nCREATE UNIQUE INDEX \"two_factor_challenges_token_hash_unique\" ON \"two_factor_challenges\" USING btree (\"token_hash\");",
+        "\nCREATE INDEX \"two_factor_challenges_user_id\" ON \"two_factor_challenges\" USING btree (\"user_id\");",
+        "\nCREATE INDEX \"two_factor_challenges_expires_at\" ON \"two_factor_challenges\" USING btree (\"expires_at\");",
+        "\nCREATE INDEX \"two_factor_recovery_codes_user_used\" ON \"two_factor_recovery_codes\" USING btree (\"user_id\",\"used_at\");"
       ]
     }
   ]

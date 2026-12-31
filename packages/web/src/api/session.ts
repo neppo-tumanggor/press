@@ -1,10 +1,12 @@
 import {
   type Actor,
   authorize,
+  getTwoFactorStatus,
   hasAnyUser,
   openDatabase,
   readConfig,
   resolveSession,
+  resolveTwoFactorChallenge,
   SESSION_TTL_MS,
   type UserView,
 } from "@press/core";
@@ -12,12 +14,16 @@ import { m, readCookie, resolveLocale, SITE_LOCALE } from "@press/ui";
 import { Effect } from "effect";
 
 export const SESSION_COOKIE = "press_session";
+export const TWO_FACTOR_COOKIE = "press_2fa";
 const MAX_AGE_SECONDS = Math.floor(SESSION_TTL_MS / 1000);
+const TWO_FACTOR_MAX_AGE_SECONDS = 300;
 
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const PROTECTED_PAGES = new Set([
   "/_press",
+  "/_press/profile",
   "/_press/settings/email",
+  "/_press/settings/security",
   "/_press/users",
   "/_press/roles",
 ]);
@@ -26,17 +32,25 @@ function trustProxy(env: Record<string, string | undefined>): boolean {
   return env.PRESS_TRUST_PROXY === "1";
 }
 
-export function readSessionCookie(request: Request): string | undefined {
+function readCookieValue(request: Request, name: string): string | undefined {
   const header = request.headers.get("cookie");
   if (!header) return undefined;
   for (const part of header.split(";")) {
     const trimmed = part.trim();
-    if (trimmed.startsWith(`${SESSION_COOKIE}=`)) {
-      const value = trimmed.slice(SESSION_COOKIE.length + 1).trim();
+    if (trimmed.startsWith(`${name}=`)) {
+      const value = trimmed.slice(name.length + 1).trim();
       return value.length > 0 ? value : undefined;
     }
   }
   return undefined;
+}
+
+export function readSessionCookie(request: Request): string | undefined {
+  return readCookieValue(request, SESSION_COOKIE);
+}
+
+export function readTwoFactorCookie(request: Request): string | undefined {
+  return readCookieValue(request, TWO_FACTOR_COOKIE);
 }
 
 export function isSecureRequest(
@@ -69,6 +83,23 @@ export function clearSessionCookie(
 ): string {
   const secure = isSecureRequest(request, env) ? "; Secure" : "";
   return `${SESSION_COOKIE}=; HttpOnly; SameSite=Lax; Path=/_press; Max-Age=0${secure}`;
+}
+
+export function twoFactorSetCookie(
+  token: string,
+  request: Request,
+  env: Record<string, string | undefined> = process.env,
+): string {
+  const secure = isSecureRequest(request, env) ? "; Secure" : "";
+  return `${TWO_FACTOR_COOKIE}=${token}; HttpOnly; SameSite=Lax; Path=/_press; Max-Age=${TWO_FACTOR_MAX_AGE_SECONDS}${secure}`;
+}
+
+export function clearTwoFactorCookie(
+  request: Request,
+  env: Record<string, string | undefined> = process.env,
+): string {
+  const secure = isSecureRequest(request, env) ? "; Secure" : "";
+  return `${TWO_FACTOR_COOKIE}=; HttpOnly; SameSite=Lax; Path=/_press; Max-Age=0${secure}`;
 }
 
 function parseNormalizedOrigin(proto: "http" | "https", rawHost: string): string | undefined {
@@ -173,11 +204,23 @@ export function checkCsrf(
       return false;
     }
   }
-  return readSessionCookie(request) === undefined;
+  return readSessionCookie(request) === undefined && readTwoFactorCookie(request) === undefined;
+}
+
+export interface TwoFactorSessionState {
+  enabled: boolean;
+  required: boolean;
 }
 
 export type SessionLookup =
-  | { ok: true; initialized: boolean; user: UserView | undefined; actor: Actor | undefined }
+  | {
+      ok: true;
+      initialized: boolean;
+      user: UserView | undefined;
+      actor: Actor | undefined;
+      twoFactor: TwoFactorSessionState | null;
+      challenge: "verify" | "enroll" | null;
+    }
   | { ok: false };
 
 export async function lookupRequestSession(
@@ -185,15 +228,43 @@ export async function lookupRequestSession(
   env: Record<string, string | undefined> = process.env,
 ): Promise<SessionLookup> {
   const token = readSessionCookie(request);
+  const challengeToken = readTwoFactorCookie(request);
   const program = Effect.gen(function* () {
     const config = yield* readConfig(env);
     const db = yield* openDatabase(config);
     const initialized = yield* hasAnyUser(db);
-    if (!initialized || !token) {
-      return { initialized, user: undefined, actor: undefined };
+    if (!initialized) {
+      return {
+        initialized,
+        user: undefined,
+        actor: undefined,
+        twoFactor: null,
+        challenge: null,
+      };
     }
-    const session = yield* resolveSession(db, token);
-    return { initialized, user: session?.user, actor: session?.actor };
+    if (token) {
+      const session = yield* resolveSession(db, token);
+      if (session) {
+        const status = yield* getTwoFactorStatus(db, session.user.id);
+        return {
+          initialized,
+          user: session.user,
+          actor: session.actor,
+          twoFactor: { enabled: status.enabled, required: status.required },
+          challenge: null,
+        };
+      }
+    }
+    const challenge = challengeToken
+      ? yield* resolveTwoFactorChallenge(db, challengeToken)
+      : undefined;
+    return {
+      initialized,
+      user: undefined,
+      actor: undefined,
+      twoFactor: null,
+      challenge: challenge?.purpose ?? null,
+    };
   }).pipe(Effect.scoped);
 
   const exit = await Effect.runPromiseExit(program);
@@ -203,6 +274,8 @@ export async function lookupRequestSession(
     initialized: exit.value.initialized,
     user: exit.value.user,
     actor: exit.value.actor,
+    twoFactor: exit.value.twoFactor,
+    challenge: exit.value.challenge,
   };
 }
 
@@ -277,10 +350,23 @@ export async function resolveDashboardRedirect(
     if (session.user) {
       return redirectTo("/_press");
     }
+    if (session.challenge === "enroll") {
+      return redirectTo("/_press/profile?setup=2fa");
+    }
     return undefined;
   }
   if (!session.user || !session.actor) {
+    if (session.challenge === "enroll" && normalized === "/_press/profile") {
+      return undefined;
+    }
     return redirectTo("/_press/login");
+  }
+  if (
+    session.twoFactor?.required === true &&
+    !session.twoFactor.enabled &&
+    normalized !== "/_press/profile"
+  ) {
+    return redirectTo("/_press/profile?setup=2fa");
   }
   if (
     (normalized === "/_press/users" || normalized === "/_press/roles") &&
@@ -288,8 +374,54 @@ export async function resolveDashboardRedirect(
   ) {
     return forbiddenPage(request);
   }
-  if (normalized === "/_press/settings/email" && !(await can(session.actor, "site.manage"))) {
+  if (
+    (normalized === "/_press/settings/email" || normalized === "/_press/settings/security") &&
+    !(await can(session.actor, "site.manage"))
+  ) {
     return forbiddenPage(request);
+  }
+  return undefined;
+}
+
+const TWO_FACTOR_ALLOWED_APIS = new Set([
+  "GET /_press/api/auth/session",
+  "POST /_press/api/auth/logout",
+  "GET /_press/api/auth/two-factor",
+  "POST /_press/api/auth/two-factor/setup",
+  "POST /_press/api/auth/two-factor/confirm",
+]);
+
+function jsonError(status: number, code: string, message: string): Response {
+  return new Response(JSON.stringify({ error: { code, message } }), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+  });
+}
+
+/** Blocks dashboard APIs for signed-in users who must enable two-factor verification first. */
+export async function twoFactorGateResponse(
+  request: Request,
+  env: Record<string, string | undefined> = process.env,
+): Promise<Response | undefined> {
+  let pathname: string;
+  try {
+    pathname = new URL(request.url).pathname;
+  } catch {
+    return undefined;
+  }
+  if (!pathname.startsWith("/_press/api/")) return undefined;
+  const method = request.method.toUpperCase();
+  if (TWO_FACTOR_ALLOWED_APIS.has(`${method} ${pathname}`)) return undefined;
+  const session = await lookupRequestSession(request, env);
+  if (!session.ok) {
+    return jsonError(503, "unavailable", "Service is temporarily unavailable.");
+  }
+  if (session.user && session.twoFactor?.required && !session.twoFactor.enabled) {
+    return jsonError(
+      403,
+      "two_factor_setup_required",
+      "Two-step verification must be set up first.",
+    );
   }
   return undefined;
 }

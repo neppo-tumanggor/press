@@ -12,7 +12,7 @@ import {
   themeCookie,
   writeBrowserCookie,
 } from "@press/ui";
-import { LayoutDashboard, LogOut, Mail, Menu, Shield, Users } from "lucide-react";
+import { LayoutDashboard, Lock, LogOut, Mail, Menu, Shield, User, Users } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { requestJson } from "./api-client.ts";
 import styles from "./dashboard.module.css";
@@ -35,13 +35,21 @@ export function DashboardShell({
   title,
   currentPath = "/_press",
   permissions = DEFAULT_PERMISSIONS,
+  showTwoFactorReminder = false,
   children,
 }: {
   locale?: Locale;
   theme?: Theme;
   title: (locale: Locale) => string;
-  currentPath?: "/_press" | "/_press/settings/email" | "/_press/users" | "/_press/roles";
+  currentPath?:
+    | "/_press"
+    | "/_press/profile"
+    | "/_press/settings/email"
+    | "/_press/settings/security"
+    | "/_press/users"
+    | "/_press/roles";
   permissions?: readonly string[];
+  showTwoFactorReminder?: boolean;
   children: (locale: Locale) => ReactNode;
 }) {
   const [locale, setLocale] = useState<Locale>(initialLocale);
@@ -93,6 +101,14 @@ export function DashboardShell({
             <LayoutDashboard size={20} aria-hidden="true" />
             <span className={styles.label}>{m.nav_dashboard({}, { locale })}</span>
           </a>
+          <a
+            className={styles.link}
+            href="/_press/profile"
+            aria-current={currentPath === "/_press/profile" ? "page" : undefined}
+          >
+            <User size={20} aria-hidden="true" />
+            <span className={styles.label}>{m.nav_profile({}, { locale })}</span>
+          </a>
           {permissions.includes("users.manage") ? (
             <>
               <a
@@ -114,14 +130,24 @@ export function DashboardShell({
             </>
           ) : null}
           {permissions.includes("site.manage") ? (
-            <a
-              className={styles.link}
-              href="/_press/settings/email"
-              aria-current={currentPath === "/_press/settings/email" ? "page" : undefined}
-            >
-              <Mail size={20} aria-hidden="true" />
-              <span className={styles.label}>{m.nav_email_settings({}, { locale })}</span>
-            </a>
+            <>
+              <a
+                className={styles.link}
+                href="/_press/settings/email"
+                aria-current={currentPath === "/_press/settings/email" ? "page" : undefined}
+              >
+                <Mail size={20} aria-hidden="true" />
+                <span className={styles.label}>{m.nav_email_settings({}, { locale })}</span>
+              </a>
+              <a
+                className={styles.link}
+                href="/_press/settings/security"
+                aria-current={currentPath === "/_press/settings/security" ? "page" : undefined}
+              >
+                <Lock size={20} aria-hidden="true" />
+                <span className={styles.label}>{m.nav_security_settings({}, { locale })}</span>
+              </a>
+            </>
           ) : null}
         </div>
       </nav>
@@ -154,6 +180,19 @@ export function DashboardShell({
             {m.auth_logout({}, { locale })}
           </Button>
         </div>
+        {showTwoFactorReminder ? (
+          <section className={styles.reminder} aria-labelledby="press-two-factor-reminder">
+            <div>
+              <h2 id="press-two-factor-reminder" className={styles.reminderTitle}>
+                {m.two_factor_reminder_title({}, { locale })}
+              </h2>
+              <p className={styles.reminderBody}>{m.two_factor_reminder_body({}, { locale })}</p>
+            </div>
+            <a className={styles.reminderLink} href="/_press/profile">
+              {m.two_factor_reminder_link({}, { locale })}
+            </a>
+          </section>
+        ) : null}
         {children(locale)}
       </main>
     </div>
@@ -165,11 +204,13 @@ export function Dashboard({
   theme = "system",
   failActivity = false,
   permissions = DEFAULT_PERMISSIONS,
+  showTwoFactorReminder = false,
 }: {
   locale?: Locale;
   theme?: Theme;
   failActivity?: boolean;
   permissions?: readonly string[];
+  showTwoFactorReminder?: boolean;
 }) {
   return (
     <DashboardShell
@@ -177,6 +218,7 @@ export function Dashboard({
       theme={theme}
       currentPath="/_press"
       permissions={permissions}
+      showTwoFactorReminder={showTwoFactorReminder}
       title={(activeLocale) => m.dashboard_title({}, { locale: activeLocale })}
     >
       {(activeLocale) => (

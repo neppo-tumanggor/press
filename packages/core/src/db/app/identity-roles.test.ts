@@ -366,12 +366,13 @@ describe.each(TARGETS)("roles and access control on $name", ({ create }) => {
           ),
         ).toBe("LastAdmin");
 
-        const loggedIn = yield* login(
+        const loggedInResult = yield* login(
           db,
           { email: "writer@example.com", password: customPass, ip: "10.0.0.7" },
           start,
         );
-        expect(loggedIn.user.role).toBe(manager.key);
+        if (loggedInResult.kind !== "session") throw new Error("expected session");
+        expect(loggedInResult.user.role).toBe(manager.key);
         const listed = yield* listUsers(db, admin);
         expect(listed.items).toHaveLength(2);
         return owner.user.id;
@@ -458,13 +459,14 @@ describe.each(TARGETS)("roles and access control on $name", ({ create }) => {
           },
           start,
         );
-        const signedIn = yield* login(
+        const signedInResult = yield* login(
           db,
           { email: "owner@example.com", password: "owner-passphrase-missing", ip: "10.0.0.9" },
           start,
         );
-        expect(owner.user.id).toBe(signedIn.user.id);
-        return signedIn.sessionToken;
+        if (signedInResult.kind !== "session") throw new Error("expected session");
+        expect(owner.user.id).toBe(signedInResult.user.id);
+        return signedInResult.sessionToken;
       }),
     );
     await target.sql("UPDATE users SET role = 'missing-role'");

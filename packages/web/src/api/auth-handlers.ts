@@ -1,35 +1,49 @@
 import {
   type Actor,
   acceptInvitation,
+  beginTwoFactorSetup,
   confirmPasswordReset,
+  confirmTwoFactorSetup,
   createRole,
   deleteRole,
   deleteUser,
+  disableTwoFactor,
+  getTwoFactorStatus,
+  InvalidTwoFactorChallenge,
   inviteUser,
   listRoles,
   listUsers,
+  loadSecret,
   login,
   logout,
   openDatabase,
   type RoleView,
   readConfig,
+  readTwoFactorPolicy,
+  regenerateRecoveryCodes,
   requestPasswordReset,
+  resolveTwoFactorChallenge,
+  setTwoFactorPolicy,
   setUserRole,
   setUserStatus,
   setupFirstAdmin,
   type UserView,
   updateRole,
+  verifyTwoFactor,
 } from "@press/core";
 import { Effect } from "effect";
 import { z } from "zod";
 import {
   checkCsrf,
   clearSessionCookie,
+  clearTwoFactorCookie,
   clientIp,
   lookupRequestSession,
   publicBaseUrl,
   readSessionCookie,
+  readTwoFactorCookie,
   sessionSetCookie,
+  twoFactorSetCookie,
 } from "./session.ts";
 
 const HEADERS = {
@@ -175,6 +189,43 @@ function mapIdentityError(error: unknown): Response {
         "Built-in roles cannot be changed or deleted.",
       );
     }
+    if (tag === "InvalidTwoFactorCode") {
+      return errorResponse(401, "invalid_two_factor_code", "The verification code is not valid.");
+    }
+    if (tag === "InvalidTwoFactorChallenge") {
+      return errorResponse(
+        401,
+        "invalid_two_factor_challenge",
+        "The verification session is not valid or has expired.",
+      );
+    }
+    if (tag === "TwoFactorAlreadyEnabled") {
+      return errorResponse(
+        409,
+        "two_factor_already_enabled",
+        "Two-step verification is already enabled.",
+      );
+    }
+    if (tag === "TwoFactorNotEnabled") {
+      return errorResponse(409, "two_factor_not_enabled", "Two-step verification is not enabled.");
+    }
+    if (tag === "TwoFactorRequired") {
+      return errorResponse(
+        409,
+        "two_factor_required",
+        "Two-step verification is required for this site.",
+      );
+    }
+    if (tag === "TwoFactorSetupRequired") {
+      return errorResponse(
+        403,
+        "two_factor_setup_required",
+        "Two-step verification must be set up first.",
+      );
+    }
+    if (tag === "SecretUnavailable") {
+      return errorResponse(503, "unavailable", "Service is temporarily unavailable.");
+    }
   }
   return errorResponse(503, "unavailable", "Service is temporarily unavailable.");
 }
@@ -182,12 +233,38 @@ function mapIdentityError(error: unknown): Response {
 async function runScoped<A>(
   program: Effect.Effect<A, unknown, never>,
   onSuccess: (value: A) => Response,
+  onError?: (error: unknown) => Response | undefined,
 ): Promise<Response> {
   const exit = await Effect.runPromiseExit(program);
   if (exit._tag === "Success") return onSuccess(exit.value);
   const reason = exit.cause.reasons[0];
   const error = reason && reason._tag === "Fail" ? reason.error : undefined;
-  return mapIdentityError(error);
+  return onError?.(error) ?? mapIdentityError(error);
+}
+
+function withCookies(response: Response, cookies: (string | undefined)[]): Response {
+  for (const cookie of cookies) {
+    if (cookie) response.headers.append("set-cookie", cookie);
+  }
+  return response;
+}
+
+async function readJsonObject(
+  request: Request,
+): Promise<{ ok: true; value: Record<string, unknown> } | { ok: false; response: Response }> {
+  const parsed = await readJson(request);
+  if (
+    !parsed.ok ||
+    !parsed.value ||
+    typeof parsed.value !== "object" ||
+    Array.isArray(parsed.value)
+  ) {
+    return {
+      ok: false,
+      response: errorResponse(400, "invalid_json", "Request body must be valid JSON."),
+    };
+  }
+  return { ok: true, value: parsed.value as Record<string, unknown> };
 }
 
 export async function getAuthSession(
@@ -202,6 +279,8 @@ export async function getAuthSession(
     initialized: session.initialized,
     user: session.user ? serializeUser(session.user) : null,
     permissions: session.actor?.permissions ?? [],
+    twoFactor: session.twoFactor,
+    challenge: session.challenge,
   });
 }
 
@@ -252,11 +331,16 @@ export async function postAuthLogin(
     });
   }).pipe(Effect.scoped);
 
-  return runScoped(program, ({ user, sessionToken }) =>
-    json({ user: serializeUser(user) }, 200, {
-      "set-cookie": sessionSetCookie(sessionToken, request, env),
-    }),
-  );
+  return runScoped(program, (result) => {
+    if (result.kind === "challenge") {
+      return json({ twoFactor: { action: result.action } }, 200, {
+        "set-cookie": twoFactorSetCookie(result.challengeToken, request, env),
+      });
+    }
+    return json({ user: serializeUser(result.user) }, 200, {
+      "set-cookie": sessionSetCookie(result.sessionToken, request, env),
+    });
+  });
 }
 
 export async function postAuthLogout(
@@ -267,14 +351,15 @@ export async function postAuthLogout(
     return errorResponse(403, "csrf_rejected", "Cross-site request rejected.");
   }
   const token = readSessionCookie(request);
-  const clearResponse = () =>
-    new Response(null, {
+  const clearResponse = () => {
+    const response = new Response(null, {
       status: 204,
-      headers: {
-        "cache-control": "no-store",
-        "set-cookie": clearSessionCookie(request, env),
-      },
+      headers: { "cache-control": "no-store" },
     });
+    response.headers.append("set-cookie", clearSessionCookie(request, env));
+    response.headers.append("set-cookie", clearTwoFactorCookie(request, env));
+    return response;
+  };
   if (!token) return clearResponse();
 
   const program = Effect.gen(function* () {
@@ -361,6 +446,251 @@ export async function postInviteAccept(
       "set-cookie": sessionSetCookie(sessionToken, request, env),
     }),
   );
+}
+
+export async function postTwoFactorVerify(
+  request: Request,
+  env: Record<string, string | undefined> = process.env,
+): Promise<Response> {
+  if (!checkCsrf(request, env)) {
+    return errorResponse(403, "csrf_rejected", "Cross-site request rejected.");
+  }
+  const parsed = await readJsonObject(request);
+  if (!parsed.ok) return parsed.response;
+  const challengeToken = readTwoFactorCookie(request) ?? "";
+  const ip = clientIp(request, env);
+  const program = Effect.gen(function* () {
+    const config = yield* readConfig(env);
+    const db = yield* openDatabase(config);
+    const key = yield* loadSecret(config.dataDir, env);
+    return yield* verifyTwoFactor(db, { ...parsed.value, challengeToken, ip }, key);
+  }).pipe(Effect.scoped);
+
+  const clearOnFailure = (error: unknown) => {
+    const tag =
+      error && typeof error === "object" && "_tag" in error
+        ? (error as { _tag: unknown })._tag
+        : undefined;
+    if (tag === "InvalidTwoFactorChallenge" || tag === "RateLimited") {
+      return withCookies(mapIdentityError(error), [clearTwoFactorCookie(request, env)]);
+    }
+    return undefined;
+  };
+
+  return runScoped(
+    program,
+    ({ user, sessionToken }) =>
+      withCookies(json({ user: serializeUser(user) }, 200), [
+        sessionSetCookie(sessionToken, request, env),
+        clearTwoFactorCookie(request, env),
+      ]),
+    clearOnFailure,
+  );
+}
+
+export async function getTwoFactorStatusHandler(
+  request: Request,
+  env: Record<string, string | undefined> = process.env,
+): Promise<Response> {
+  const session = await lookupRequestSession(request, env);
+  if (!session.ok) {
+    return errorResponse(503, "unavailable", "Service is temporarily unavailable.");
+  }
+  const challengeToken = readTwoFactorCookie(request);
+  if (!session.user && (!challengeToken || session.challenge !== "enroll")) {
+    return errorResponse(401, "unauthorized", "Authentication is required.");
+  }
+  const program = Effect.gen(function* () {
+    const config = yield* readConfig(env);
+    const db = yield* openDatabase(config);
+    let userId = session.user?.id;
+    if (!userId && challengeToken) {
+      const challenge = yield* resolveTwoFactorChallenge(db, challengeToken);
+      if (challenge?.purpose !== "enroll") {
+        return yield* Effect.fail(new InvalidTwoFactorChallenge());
+      }
+      userId = challenge.userId;
+    }
+    if (!userId) return yield* Effect.fail(new InvalidTwoFactorChallenge());
+    return yield* getTwoFactorStatus(db, userId);
+  }).pipe(Effect.scoped);
+  return runScoped(program, (status) => json(status));
+}
+
+export async function postTwoFactorSetup(
+  request: Request,
+  env: Record<string, string | undefined> = process.env,
+): Promise<Response> {
+  if (!checkCsrf(request, env)) {
+    return errorResponse(403, "csrf_rejected", "Cross-site request rejected.");
+  }
+  const parsed = await readJsonObject(request);
+  if (!parsed.ok) return parsed.response;
+  const session = await lookupRequestSession(request, env);
+  if (!session.ok) {
+    return errorResponse(503, "unavailable", "Service is temporarily unavailable.");
+  }
+  const challengeToken = readTwoFactorCookie(request);
+  if (!session.user && (!challengeToken || session.challenge !== "enroll")) {
+    return errorResponse(
+      401,
+      "invalid_two_factor_challenge",
+      "The verification session is not valid or has expired.",
+    );
+  }
+  const program = Effect.gen(function* () {
+    const config = yield* readConfig(env);
+    const db = yield* openDatabase(config);
+    const key = yield* loadSecret(config.dataDir, env);
+    if (session.user) {
+      return yield* beginTwoFactorSetup(db, session.user.id, parsed.value, key);
+    }
+    const challenge = yield* resolveTwoFactorChallenge(db, challengeToken ?? "");
+    if (challenge?.purpose !== "enroll") {
+      return yield* Effect.fail(new InvalidTwoFactorChallenge());
+    }
+    return yield* beginTwoFactorSetup(db, challenge.userId, parsed.value, key, new Date(), {
+      passwordAlreadyVerified: true,
+    });
+  }).pipe(Effect.scoped);
+  return runScoped(program, (result) => json(result));
+}
+
+export async function postTwoFactorConfirm(
+  request: Request,
+  env: Record<string, string | undefined> = process.env,
+): Promise<Response> {
+  if (!checkCsrf(request, env)) {
+    return errorResponse(403, "csrf_rejected", "Cross-site request rejected.");
+  }
+  const parsed = await readJsonObject(request);
+  if (!parsed.ok) return parsed.response;
+  const session = await lookupRequestSession(request, env);
+  if (!session.ok) {
+    return errorResponse(503, "unavailable", "Service is temporarily unavailable.");
+  }
+  const challengeToken = readTwoFactorCookie(request);
+  if (!session.user && (!challengeToken || session.challenge !== "enroll")) {
+    return errorResponse(
+      401,
+      "invalid_two_factor_challenge",
+      "The verification session is not valid or has expired.",
+    );
+  }
+  const code = typeof parsed.value.code === "string" ? parsed.value.code : "";
+  const keepSessionToken = readSessionCookie(request);
+  const program = Effect.gen(function* () {
+    const config = yield* readConfig(env);
+    const db = yield* openDatabase(config);
+    const key = yield* loadSecret(config.dataDir, env);
+    if (session.user) {
+      return yield* confirmTwoFactorSetup(
+        db,
+        { userId: session.user.id, code },
+        key,
+        new Date(),
+        keepSessionToken,
+      );
+    }
+    return yield* confirmTwoFactorSetup(db, { challengeToken: challengeToken ?? "", code }, key);
+  }).pipe(Effect.scoped);
+  return runScoped(
+    program,
+    (result) => {
+      const response = json({ recoveryCodes: result.recoveryCodes }, 200);
+      const cookies = result.sessionToken
+        ? [sessionSetCookie(result.sessionToken, request, env), clearTwoFactorCookie(request, env)]
+        : [];
+      return withCookies(response, cookies);
+    },
+    (error) => {
+      const tag =
+        error && typeof error === "object" && "_tag" in error
+          ? (error as { _tag: unknown })._tag
+          : undefined;
+      if (!session.user && tag === "InvalidTwoFactorChallenge") {
+        return withCookies(mapIdentityError(error), [clearTwoFactorCookie(request, env)]);
+      }
+      return undefined;
+    },
+  );
+}
+
+export async function postTwoFactorDisable(
+  request: Request,
+  env: Record<string, string | undefined> = process.env,
+): Promise<Response> {
+  if (!checkCsrf(request, env)) {
+    return errorResponse(403, "csrf_rejected", "Cross-site request rejected.");
+  }
+  const auth = await requireUser(request, env);
+  if (!auth.ok) return auth.response;
+  const parsed = await readJsonObject(request);
+  if (!parsed.ok) return parsed.response;
+  const keepSessionToken = readSessionCookie(request);
+  const program = Effect.gen(function* () {
+    const config = yield* readConfig(env);
+    const db = yield* openDatabase(config);
+    const key = yield* loadSecret(config.dataDir, env);
+    yield* disableTwoFactor(db, auth.user.id, parsed.value, key, new Date(), keepSessionToken);
+  }).pipe(Effect.scoped);
+  return runScoped(
+    program,
+    () => new Response(null, { status: 204, headers: { "cache-control": "no-store" } }),
+  );
+}
+
+export async function postTwoFactorRecoveryCodes(
+  request: Request,
+  env: Record<string, string | undefined> = process.env,
+): Promise<Response> {
+  if (!checkCsrf(request, env)) {
+    return errorResponse(403, "csrf_rejected", "Cross-site request rejected.");
+  }
+  const auth = await requireUser(request, env);
+  if (!auth.ok) return auth.response;
+  const parsed = await readJsonObject(request);
+  if (!parsed.ok) return parsed.response;
+  const program = Effect.gen(function* () {
+    const config = yield* readConfig(env);
+    const db = yield* openDatabase(config);
+    const key = yield* loadSecret(config.dataDir, env);
+    return yield* regenerateRecoveryCodes(db, auth.user.id, parsed.value, key);
+  }).pipe(Effect.scoped);
+  return runScoped(program, (result) => json(result));
+}
+
+export async function getSecuritySettings(
+  request: Request,
+  env: Record<string, string | undefined> = process.env,
+): Promise<Response> {
+  const auth = await requireUser(request, env);
+  if (!auth.ok) return auth.response;
+  const program = Effect.gen(function* () {
+    const config = yield* readConfig(env);
+    const db = yield* openDatabase(config);
+    return yield* readTwoFactorPolicy(db, auth.actor);
+  }).pipe(Effect.scoped);
+  return runScoped(program, (result) => json(result));
+}
+
+export async function putSecuritySettings(
+  request: Request,
+  env: Record<string, string | undefined> = process.env,
+): Promise<Response> {
+  if (!checkCsrf(request, env)) {
+    return errorResponse(403, "csrf_rejected", "Cross-site request rejected.");
+  }
+  const auth = await requireUser(request, env);
+  if (!auth.ok) return auth.response;
+  const parsed = await readJsonObject(request);
+  if (!parsed.ok) return parsed.response;
+  const program = Effect.gen(function* () {
+    const config = yield* readConfig(env);
+    const db = yield* openDatabase(config);
+    return yield* setTwoFactorPolicy(db, auth.actor, parsed.value);
+  }).pipe(Effect.scoped);
+  return runScoped(program, (result) => json(result));
 }
 
 async function requireUser(

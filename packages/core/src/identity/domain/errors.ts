@@ -103,3 +103,55 @@ export class RoleInUse extends Data.TaggedError("RoleInUse")<Record<never, never
     return "The role is still in use";
   }
 }
+
+/** A second-factor code or recovery code is wrong or already used. */
+export class InvalidTwoFactorCode extends Data.TaggedError("InvalidTwoFactorCode")<
+  Record<never, never>
+> {
+  override get message(): string {
+    return "The verification code is not valid";
+  }
+}
+
+/** The two-factor login challenge is missing, expired, or already used. */
+export class InvalidTwoFactorChallenge extends Data.TaggedError("InvalidTwoFactorChallenge")<
+  Record<never, never>
+> {
+  override get message(): string {
+    return "The verification session is not valid or has expired";
+  }
+}
+
+/** Two-factor authentication is already enabled for this user. */
+export class TwoFactorAlreadyEnabled extends Data.TaggedError("TwoFactorAlreadyEnabled")<
+  Record<never, never>
+> {
+  override get message(): string {
+    return "Two-step verification is already enabled";
+  }
+}
+
+/** Two-factor authentication is not enabled for this user. */
+export class TwoFactorNotEnabled extends Data.TaggedError("TwoFactorNotEnabled")<
+  Record<never, never>
+> {
+  override get message(): string {
+    return "Two-step verification is not enabled";
+  }
+}
+
+/** The site requires two-step verification, so it cannot be disabled. */
+export class TwoFactorRequired extends Data.TaggedError("TwoFactorRequired")<Record<never, never>> {
+  override get message(): string {
+    return "Two-step verification is required for this site";
+  }
+}
+
+/** The user must enable two-step verification before using the dashboard. */
+export class TwoFactorSetupRequired extends Data.TaggedError("TwoFactorSetupRequired")<
+  Record<never, never>
+> {
+  override get message(): string {
+    return "Two-step verification must be set up first";
+  }
+}

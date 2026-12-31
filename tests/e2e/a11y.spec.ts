@@ -71,3 +71,22 @@ test("login and users pages meet WCAG 2.2 AA in light and dark mode", async ({ p
   await page.getByLabel("Dark").check();
   await expectNoViolations(page);
 });
+
+test("profile and security settings meet WCAG 2.2 AA in light and dark mode", async ({ page }) => {
+  await signInAsAdmin(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/_press/profile");
+  await expect(page.getByRole("heading", { level: 1, name: "Profile" })).toBeVisible();
+  await expect(page.getByText("Two-step verification is off.")).toBeVisible();
+  await page.getByLabel("Light").check();
+  await expectNoViolations(page);
+  await page.getByLabel("Dark").check();
+  await expectNoViolations(page);
+
+  await page.goto("/_press/settings/security");
+  await expect(page.getByRole("heading", { level: 1, name: "Security settings" })).toBeVisible();
+  await page.getByLabel("Light").check();
+  await expectNoViolations(page);
+  await page.getByLabel("Dark").check();
+  await expectNoViolations(page);
+});

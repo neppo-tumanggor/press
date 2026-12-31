@@ -123,3 +123,55 @@ export const loginAttempts = sqliteTable(
   },
   (table) => [index("login_attempts_scope_key_at").on(table.scope, table.key, table.attemptedAt)],
 );
+
+export const twoFactor = sqliteTable(
+  "two_factor",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    secretEncrypted: text("secret_encrypted").notNull(),
+    confirmedAt: integer("confirmed_at", { mode: "timestamp_ms" }),
+    setupExpiresAt: integer("setup_expires_at", { mode: "timestamp_ms" }),
+    lastUsedStep: integer("last_used_step"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [uniqueIndex("two_factor_user_id_unique").on(table.userId)],
+);
+
+export const twoFactorRecoveryCodes = sqliteTable(
+  "two_factor_recovery_codes",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    codeHash: text("code_hash").notNull(),
+    usedAt: integer("used_at", { mode: "timestamp_ms" }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [index("two_factor_recovery_codes_user_used").on(table.userId, table.usedAt)],
+);
+
+export const twoFactorChallenges = sqliteTable(
+  "two_factor_challenges",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    purpose: text("purpose").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    attempts: integer("attempts").default(0).notNull(),
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    uniqueIndex("two_factor_challenges_token_hash_unique").on(table.tokenHash),
+    index("two_factor_challenges_user_id").on(table.userId),
+    index("two_factor_challenges_expires_at").on(table.expiresAt),
+  ],
+);
+
+export const twoFactorPolicy = sqliteTable("two_factor_policy", {
+  id: text("id").primaryKey(),
+  requireTwoFactor: integer("require_two_factor", { mode: "boolean" }).default(false).notNull(),
+  updatedBy: text("updated_by"),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});

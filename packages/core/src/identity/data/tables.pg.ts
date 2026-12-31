@@ -2,6 +2,7 @@
 import {
   boolean,
   index,
+  integer,
   pgTable,
   primaryKey,
   text,
@@ -125,3 +126,55 @@ export const loginAttempts = pgTable(
   },
   (table) => [index("login_attempts_scope_key_at").on(table.scope, table.key, table.attemptedAt)],
 );
+
+export const twoFactor = pgTable(
+  "two_factor",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id").notNull(),
+    secretEncrypted: text("secret_encrypted").notNull(),
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true, precision: 3 }),
+    setupExpiresAt: timestamp("setup_expires_at", { withTimezone: true, precision: 3 }),
+    lastUsedStep: integer("last_used_step"),
+    createdAt: timestamp("created_at", { withTimezone: true, precision: 3 }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, precision: 3 }).notNull(),
+  },
+  (table) => [uniqueIndex("two_factor_user_id_unique").on(table.userId)],
+);
+
+export const twoFactorRecoveryCodes = pgTable(
+  "two_factor_recovery_codes",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id").notNull(),
+    codeHash: text("code_hash").notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true, precision: 3 }),
+    createdAt: timestamp("created_at", { withTimezone: true, precision: 3 }).notNull(),
+  },
+  (table) => [index("two_factor_recovery_codes_user_used").on(table.userId, table.usedAt)],
+);
+
+export const twoFactorChallenges = pgTable(
+  "two_factor_challenges",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id").notNull(),
+    purpose: text("purpose").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    attempts: integer("attempts").default(0).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true, precision: 3 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, precision: 3 }).notNull(),
+  },
+  (table) => [
+    uniqueIndex("two_factor_challenges_token_hash_unique").on(table.tokenHash),
+    index("two_factor_challenges_user_id").on(table.userId),
+    index("two_factor_challenges_expires_at").on(table.expiresAt),
+  ],
+);
+
+export const twoFactorPolicy = pgTable("two_factor_policy", {
+  id: text("id").primaryKey(),
+  requireTwoFactor: boolean("require_two_factor").default(false).notNull(),
+  updatedBy: uuid("updated_by"),
+  updatedAt: timestamp("updated_at", { withTimezone: true, precision: 3 }).notNull(),
+});

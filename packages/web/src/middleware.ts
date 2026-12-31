@@ -4,6 +4,8 @@ import {
   deleteUserHandler,
   getAuthSession,
   getRolesList,
+  getSecuritySettings,
+  getTwoFactorStatusHandler,
   getUsersList,
   patchRole,
   patchUserRole,
@@ -15,9 +17,15 @@ import {
   postPasswordResetConfirm,
   postPasswordResetRequest,
   postRole,
+  postTwoFactorConfirm,
+  postTwoFactorDisable,
+  postTwoFactorRecoveryCodes,
+  postTwoFactorSetup,
+  postTwoFactorVerify,
   postUsersInvite,
+  putSecuritySettings,
 } from "./api/auth-handlers.ts";
-import { resolveDashboardRedirect } from "./api/session.ts";
+import { resolveDashboardRedirect, twoFactorGateResponse } from "./api/session.ts";
 import { healthResponse } from "./health.ts";
 import { listenForShutdown } from "./shutdown.ts";
 
@@ -66,6 +74,30 @@ function routeIdentityApi(pathname: string, request: Request): Promise<Response>
   if (pathname === "/_press/api/auth/invite/accept" && method === "POST") {
     return postInviteAccept(request);
   }
+  if (pathname === "/_press/api/auth/two-factor/verify" && method === "POST") {
+    return postTwoFactorVerify(request);
+  }
+  if (pathname === "/_press/api/auth/two-factor" && method === "GET") {
+    return getTwoFactorStatusHandler(request);
+  }
+  if (pathname === "/_press/api/auth/two-factor/setup" && method === "POST") {
+    return postTwoFactorSetup(request);
+  }
+  if (pathname === "/_press/api/auth/two-factor/confirm" && method === "POST") {
+    return postTwoFactorConfirm(request);
+  }
+  if (pathname === "/_press/api/auth/two-factor/disable" && method === "POST") {
+    return postTwoFactorDisable(request);
+  }
+  if (pathname === "/_press/api/auth/two-factor/recovery-codes" && method === "POST") {
+    return postTwoFactorRecoveryCodes(request);
+  }
+  if (pathname === "/_press/api/settings/security" && method === "GET") {
+    return getSecuritySettings(request);
+  }
+  if (pathname === "/_press/api/settings/security" && method === "PUT") {
+    return putSecuritySettings(request);
+  }
   if (pathname === "/_press/api/users" && method === "GET") return getUsersList(request);
   if (pathname === "/_press/api/users/invite" && method === "POST") return postUsersInvite(request);
   if (pathname === "/_press/api/roles" && method === "GET") return getRolesList(request);
@@ -103,6 +135,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
   if (pathname === "/_press/health" && context.request.method === "GET") {
     return healthResponse();
   }
+  const gated = await twoFactorGateResponse(context.request);
+  if (gated) return gated;
   const api = routeIdentityApi(pathname, context.request);
   if (api) return api;
   if (context.request.method === "GET" || context.request.method === "HEAD") {

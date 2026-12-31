@@ -322,12 +322,13 @@ describe.each(TARGETS)("identity invitations and user management on $name", ({ c
 
         const reenabled = yield* setUserStatus(db, admin, second.user.id, "active", start);
         expect(reenabled.status).toBe("active");
-        const loggedIn = yield* login(
+        const loggedInResult = yield* login(
           db,
           { email: "second@example.com", password: pass, ip: "10.0.0.5" },
           start,
         );
-        expect(loggedIn.user.id).toBe(second.user.id);
+        if (loggedInResult.kind !== "session") throw new Error("expected session");
+        expect(loggedInResult.user.id).toBe(second.user.id);
 
         // Deleting second admin also removes their unaccepted invitation token2.
         yield* deleteUser(db, admin, second.user.id);

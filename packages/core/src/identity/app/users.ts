@@ -311,6 +311,19 @@ export function setUserStatus(
         );
         if (nextStatus === "disabled") {
           yield* tx.query((q) => q.delete(sessionTable).where(eq(sessionTable.userId, userId)));
+          yield* tx.query((q) =>
+            q
+              .delete(tables.twoFactorRecoveryCodes)
+              .where(eq(tables.twoFactorRecoveryCodes.userId, userId)),
+          );
+          yield* tx.query((q) =>
+            q.delete(tables.twoFactor).where(eq(tables.twoFactor.userId, userId)),
+          );
+          yield* tx.query((q) =>
+            q
+              .delete(tables.twoFactorChallenges)
+              .where(eq(tables.twoFactorChallenges.userId, userId)),
+          );
           yield* assertAdminRemains(tx);
         }
 
@@ -348,6 +361,17 @@ export function deleteUser(
 
         yield* tx.query((q) => q.delete(sessionTable).where(eq(sessionTable.userId, userId)));
         yield* tx.query((q) => q.delete(resetTable).where(eq(resetTable.userId, userId)));
+        yield* tx.query((q) =>
+          q
+            .delete(tables.twoFactorRecoveryCodes)
+            .where(eq(tables.twoFactorRecoveryCodes.userId, userId)),
+        );
+        yield* tx.query((q) =>
+          q.delete(tables.twoFactor).where(eq(tables.twoFactor.userId, userId)),
+        );
+        yield* tx.query((q) =>
+          q.delete(tables.twoFactorChallenges).where(eq(tables.twoFactorChallenges.userId, userId)),
+        );
         yield* tx.query((q) =>
           q.delete(invitationTable).where(eq(invitationTable.email, target.email)),
         );

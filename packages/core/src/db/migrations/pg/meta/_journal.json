@@ -50,6 +50,13 @@
       "when": 1798642119044,
       "tag": "0006_concerned_silverclaw",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798672143163,
+      "tag": "0007_add-two-factor",
+      "breakpoints": true
     }
   ]
 }

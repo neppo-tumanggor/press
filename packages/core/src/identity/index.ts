@@ -1,4 +1,4 @@
-export { login, logout, resolveSession, type SessionView } from "./app/auth.ts";
+export { type LoginResult, login, logout, resolveSession, type SessionView } from "./app/auth.ts";
 export { confirmPasswordReset, requestPasswordReset } from "./app/password-reset.ts";
 export {
   createRole,
@@ -12,6 +12,18 @@ export {
   prepareSetupCode,
   setupFirstAdmin,
 } from "./app/setup.ts";
+export {
+  beginTwoFactorSetup,
+  type ConfirmTwoFactorResult,
+  confirmTwoFactorSetup,
+  disableTwoFactor,
+  getTwoFactorStatus,
+  readTwoFactorPolicy,
+  regenerateRecoveryCodes,
+  resolveTwoFactorChallenge,
+  setTwoFactorPolicy,
+  verifyTwoFactor,
+} from "./app/two-factor.ts";
 export {
   acceptInvitation,
   deleteUser,
@@ -43,14 +55,29 @@ export {
   InvalidCredentials,
   InvalidSetupCode,
   InvalidToken,
+  InvalidTwoFactorChallenge,
+  InvalidTwoFactorCode,
   InvalidUserInput,
   LastAdmin,
   RateLimited,
   RoleInUse,
   RoleNameTaken,
   RoleNotFound,
+  TwoFactorAlreadyEnabled,
+  TwoFactorNotEnabled,
+  TwoFactorRequired,
+  TwoFactorSetupRequired,
   UserNotFound,
 } from "./domain/errors.ts";
+export {
+  formatRecoveryCode,
+  generateRecoveryCodes,
+  hashRecoveryCode,
+  normalizeRecoveryCode,
+  RECOVERY_CODE_COUNT,
+  RECOVERY_CODE_LENGTH,
+  recoveryCodeMatches,
+} from "./domain/recovery-code.ts";
 export {
   createRoleInput,
   normalizeRoleName,
@@ -61,6 +88,32 @@ export {
   setUserRoleInput,
   updateRoleInput,
 } from "./domain/role.ts";
+export {
+  buildOtpAuthUri,
+  generateTotpSecret,
+  TOTP_DIGITS,
+  TOTP_PERIOD_SECONDS,
+  TOTP_SECRET_BYTES,
+  totpCode,
+  totpStep,
+  verifyTotpCode,
+} from "./domain/totp.ts";
+export {
+  beginTwoFactorSetupInput,
+  confirmTwoFactorSetupInput,
+  disableTwoFactorInput,
+  MAX_TWO_FACTOR_ATTEMPTS,
+  regenerateRecoveryCodesInput,
+  TWO_FACTOR_CHALLENGE_PURPOSES,
+  TWO_FACTOR_CHALLENGE_TTL_MS,
+  TWO_FACTOR_METHODS,
+  TWO_FACTOR_SETUP_TTL_MS,
+  type TwoFactorChallengePurpose,
+  type TwoFactorMethod,
+  type TwoFactorStatus,
+  twoFactorPolicyInput,
+  verifyTwoFactorInput,
+} from "./domain/two-factor.ts";
 export {
   BUILT_IN_ROLES,
   type BuiltInRole,
