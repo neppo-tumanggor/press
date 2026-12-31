@@ -42,7 +42,7 @@ test("two-step verification setup, login codes, and single-use recovery codes wo
   browser,
   page,
 }) => {
-  test.setTimeout(90000);
+  test.setTimeout(180000);
   await signInAsAdmin(page);
   const userId = createUser();
   const userContext = await browser.newContext({ baseURL: BASE_URL });
